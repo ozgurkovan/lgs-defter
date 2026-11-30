@@ -4351,6 +4351,12 @@ function planSection(p) {
 
     const inputs = {}, checks = [];
     const totalLine = h('p', { class: 'small muted num' });
+    // Bedava planda çocuğa günde en çok plan sınırı kadar soru gelir; veli daha büyük sayı yazabilir, ayar saklanır
+    // (aile planında geçerli olur). Veli sınırın kalktığını sanmasın diye uyarı (velinin isteği, 2026-11-30).
+    const planNow = await planInfo();
+    const cap = planNow.daily_questions;
+    const capNote = h('p', { class: 'note small quota-line quota-cap', hidden: true });
+    const capText = () => t(`Bedava planda çocuğa günde en çok ${cap} soru gelir. Bu ayar saklanır; aile planında geçerli olur.`);
     // Toplam kutusu (velinin isteği, 2026-11-12: "10 soru eklemek için her ders için oran hesaplamam gerekiyor"): toplam
     // değişince dersler aynı oranla dağılır (planSplit). Oran, derslere en son elle girilen sayılardan alınır; toplamı
     // 1'er 1'er yazarken yuvarlama birikmesin. Bir dersi elle değiştirince toplam kendiliğinden güncellenir.
@@ -4369,6 +4375,8 @@ function planSection(p) {
       if (!fromTotal) { totalInput.value = total; base = Object.fromEntries(subjects.map((s) => [s, +inputs[s].value || 0])); }
       const maxSec = subjects.reduce((a, s) => a + (+inputs[s].value || 0) * maxSeconds(s), 0);
       totalLine.textContent = `Toplam günde ${total} soru · soru sürelerine göre en fazla ${fmtMinutes(maxSec)}`;
+      capNote.hidden = !(cap != null && total > cap);
+      if (!capNote.hidden) capNote.textContent = capText();
     };
     const rowsEl = subjects.map((s) => {
       const st = stat[s];
@@ -4420,6 +4428,13 @@ function planSection(p) {
     // sıfırlanabilir (army.js).
     const armyRow = armySetting(p);
     const gamesRow = gamesSetting(p); // oyunları veli çocuk çocuk kapatır (plan.js)
+    // Bedava planda kapalı özelliklerin ayarları velide de görünmez (velinin isteği, 2026-11-30: "Hero'yu göstermeyeceğiz,
+    // klavye kısmını da; onların ayarları olmasa olur"). Satırlar gizlenir, değerleri kaydederken aynen korunur: aile
+    // planına geçince ayarlandığı gibi geri gelir.
+    if (!planAllows(planNow, 'words')) { wordsRow.hidden = true; feedRow.hidden = true; }
+    if (!planAllows(planNow, 'typing')) typingRow.hidden = true;
+    if (!planAllows(planNow, 'army')) armyRow.hidden = true;
+    if (!planAllows(planNow, 'army') && !planAllows(planNow, 'typing')) gamesRow.hidden = true;
     const save = h('button', { class: 'primary block', onclick: async () => {
       const by = Object.fromEntries(subjects.map((s) => [s, Math.min(60, Math.max(0, Math.round(+inputs[s].value || 0)))]));
       if (!planTotal(by)) return toast('En az bir derse soru ver.');
@@ -4436,7 +4451,7 @@ function planSection(p) {
       armyRow.show();
       gamesRow.show();
       update();
-      toast('Kaydedildi. Yeni sayılar bugünden geçerli.');
+      toast(cap != null && upd.daily_questions > cap ? `Kaydedildi. Bedava planda çocuğa günde en çok ${cap} soru gelir.` : 'Kaydedildi. Yeni sayılar bugünden geçerli.');
     } }, 'Kaydet');
     update();
     fill(box,
@@ -4445,7 +4460,7 @@ function planSection(p) {
         + (days ? `, çalıştığı ${days} günde ortalama ${fmtMinutes(sum('week') / days)}.` : '.')),
       h('p', { class: 'small muted' }, 'Her dersten günde en fazla kaç soru gelsin? Önce hata tekrarları, sonra konu tekrarları gelir; kalan sayı en zayıf konulardan ek çalışmayla dolar. Süre, soruyu açtığı andan şıkkı seçtiği ana kadar ölçülür.'),
       h('div', { class: 'spread', style: 'padding: 8px 0' }, h('label', {}, h('b', {}, 'Günde toplam'), h('span', { class: 'small muted' }, ' · değiştirince derslere aynı oranla dağılır')), totalInput),
-      rowsEl, totalLine, holidayRow, wordsRow, typingRow, feedRow, armyRow, gamesRow, save);
+      rowsEl, totalLine, capNote, holidayRow, wordsRow, typingRow, feedRow, armyRow, gamesRow, save);
   })().catch(() => fill(box, h('p', { class: 'label' }, 'Günlük plan'), h('p', { class: 'small muted' }, 'Yüklenemedi, sayfayı yenile.')));
   return box;
 }

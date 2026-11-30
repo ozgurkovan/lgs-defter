@@ -181,7 +181,7 @@ function planCard() {
     const kids = [];
     if (info.plan === 'free') {
       kids.push(h('h2', {}, 'Bedava plan'),
-        h('p', { class: 'small' }, `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme (sıraya girer, sıra gelince işlenir). Kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; aşağıdaki ayarların saklanır.`),
+        h('p', { class: 'small' }, `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme (sıraya girer, sıra gelince işlenir). Kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; bunların ayarları burada görünmez, aile planında geri gelir.`),
         h('p', { class: 'small muted' }, `Aile planı ${PLAN_PRICE}, ailedeki bütün çocuklar için.`),
         planPreview(),
         planUnlockButton(info, () => paint(true)));

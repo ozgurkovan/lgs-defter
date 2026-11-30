@@ -1339,6 +1339,24 @@
       const parentAsk = state.tab === 'ask' && !!document.querySelector('#app input[type=file]') && !document.querySelector('#app .quota-lock');
       check('Plan: veli de soru yükler: raporun Yüklemeler sekmesinde "Yapamadığı soruları yükleyin" kartı ve haftalık sayaç; Soru gönder sayfası velide açılır',
         askCardOk && parentAsk, [!askCardOk && 'kart', !parentAsk && 'soru sayfası'].filter(Boolean).join('; '));
+      // Günlük plan uyarısı (velinin isteği, 2026-11-30): bedavada toplam plan sınırını geçince not çıkar; kaydetmez.
+      setPlan(FREE_PLAN); go('settings'); await settle();
+      let capIn = null;
+      for (let i = 0; i < 30 && !(capIn = document.querySelector('#app input[aria-label="Günlük toplam soru sayısı"]')); i++) await wait(150);
+      const capWas = capIn?.value;
+      const setTotal = (v) => { capIn.value = v; capIn.dispatchEvent(new Event('input', { bubbles: true })); };
+      if (capIn) setTotal(60);
+      const capOn = !!capIn && !document.querySelector('#app .quota-cap')?.hidden && /en çok 20 soru/.test(document.querySelector('#app .quota-cap')?.textContent || '');
+      if (capIn) setTotal(15);
+      const capOff = !!capIn && document.querySelector('#app .quota-cap')?.hidden === true;
+      if (capIn) setTotal(capWas);
+      check('Günlük plan: bedavada toplam 20\'yi geçince "çocuğa günde en çok 20 soru gelir, ayar saklanır" notu çıkar, altında çıkmaz',
+        capOn && capOff, [!capIn && 'toplam kutusu yok', capIn && !capOn && 'not çıkmadı', capIn && !capOff && 'not kalkmadı'].filter(Boolean).join('; '));
+      // Bedavada kapalı özelliklerin ayarları velide de görünmez (velinin isteği, 2026-11-30): klavye, kahraman, oyunlar.
+      const vis = (sel) => { const el = document.querySelector(sel); return !!el && !el.closest('[hidden]'); };
+      const lockedHidden = !!capIn && !vis('#app input[aria-label="Klavye dersleri (Klavye sekmesi) açık"]') && !vis('#app .games-setting')
+        && !vis('#app input[aria-label="Kelime kartları (İngilizce sekmesi) açık"]');
+      check('Günlük plan: bedavada klavye, kelime kartları ve oyun ayarları velide görünmez', lockedHidden, lockedHidden ? '' : 'kapalı özelliğin ayarı görünüyor');
       // Bize yazın (velinin isteği, 2026-11-25): Ayarlar'da kart, yazışma sayfası; bir şey göndermez.
       go('settings'); await settle();
       let fbCard = null;

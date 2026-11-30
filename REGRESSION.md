@@ -189,6 +189,13 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   (`exam_question_kin`); biri için yazılan hata tekrarı soruları öbürlerine de gelir (`exam_kin`, uygulama okur) ve
   `mistake_variant_needs` onlar için yeniden soru istemez. Katalogda olmayan denemede eskisi gibi. Bekletme bozulmaz.
   [O] `test-exam-catalog.sql`; ekranda iki çocukla [E]
+- **Günlük plan uyarısı** (v145; velinin isteği, 2026-11-30: "günlük sorusunu arttırdım, benden 10 dolar istemedi…
+  uyarıyı gösterelim"): bedava planda veli Günlük plan'da toplamı plan sınırının (20) üstüne çıkarınca "Bedava planda
+  çocuğa günde en çok 20 soru gelir. Bu ayar saklanır; aile planında geçerli olur." notu çıkar, kaydedince bildirim de
+  bunu söyler; ayar yine kaydedilir, çocuğa 20 soru gelir. Aile planında not yok. Bedavada kapalı özelliklerin (kelime
+  kartları ve kahramanı besleme, klavye, asker / balerin kahraman, oyunlar) ayar satırları velinin Günlük plan'ında da
+  görünmez (velinin isteği: "Hero'yu göstermeyeceğiz, klavye kısmını da; onların ayarları olmasa olur"); kaydedilen
+  değerler korunur, aile planında geri gelir. [A]
 - **Bize yazın** (v144; velinin isteği, 2026-11-25: "velilerden feedback alabileceğimiz bir alan olsun, veliyle diyaloğa
   girebilelim; Haiku onları işlesin, bize aktarsın"): velinin Ayarlar'ında "Bize yazın" kartı (okunmamış cevap varsa "Yeni
   cevap var"), yazışma sayfası; her velinin tek yazışması. Saatlik görev velinin mesajını sınıflar (öneri, sorun, soru,

@@ -861,3 +861,4 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .fb-todo h2 { margin: 0; }
 .fb-sort { gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .fb-sort select { flex: 1; min-width: 140px; }
+.quota-cap { margin: 0; }
