@@ -189,6 +189,23 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   (`exam_question_kin`); biri için yazılan hata tekrarı soruları öbürlerine de gelir (`exam_kin`, uygulama okur) ve
   `mistake_variant_needs` onlar için yeniden soru istemez. Katalogda olmayan denemede eskisi gibi. Bekletme bozulmaz.
   [O] `test-exam-catalog.sql`; ekranda iki çocukla [E]
+- **Kitap kataloğu ve iki adımlı kitap okuma** (v146; velinin isteği, 2026-11-30: "kitapları ve sorularını tutmalıyız,
+  verify ettik mi aynı soruları sorarız"; "Haiku bunları text yapsa sonra Sonnet okusa"; "Haiku ile olmaz bu iş"): saatlik
+  görev (küçük model) kitap sayfalarını yalnızca yazıya döker ve gönderimi kitap görevine bırakır (`route = 'kitap'`);
+  kitap görevi (güçlü model, saat başı) önce hikâyenin özetini çıkarır, sonra hikâye üzerinden soru yazar (sayfa sayfa
+  ayrıntı değil; her soru kendi başına anlaşılır, yanlış şıklar kitaptan; 60-100 sayfalık kitapta 50-60 soru). Sorular
+  kataloğa yazılır (`book_catalog`, `book_catalog_questions`; kitabın metni saklanmaz) ve çocuğun kitabına sayfa
+  aralığına göre, hikâye sırasıyla verilir (`book_catalog_apply`); aynı kitabı yükleyen sonraki çocukta yeniden
+  yazılmaz. Çocuğun bildirdiği soru katalogdan da kapanır. Sınavı bugün ya da yarın olan kitapta yanlış yapılan yerden
+  aynı gün 2 ek soru yazılır. Ekip panelinde "Kitaplar": soruları okuma, onaylama. Kitap okuma yalnızca 1-4. sınıfta ve
+  aile planında. [O] `test-book-catalog.sql`, [A] panel; görevlerin akışı [E]
+- **Davet koduyla kayıt** (v146; velinin isteği, 2026-11-30: "kendileri login oluşturabilsinler… biraz kısıtlasak baştan,
+  feedback için"): giriş ekranında "Hesabınız yok mu? Davet koduyla kayıt olun"; form (ad, e-posta, en az 8 karakter
+  şifre, davet kodu), açılıp okunan bilgilendirme ve onay metni, onay kutusu işaretlenmeden hesap açılmaz; `?kod=…`
+  bağlantısı kodu doldurur. Hesabı sunucu işlevi açar (family, action `signup`); kod sayılıdır (`invite_use`), dolunca
+  "Şu an yeni kayıt almıyoruz"; hangi kodla ve onay metninin hangi sürümüyle kayıt olunduğu saklanır (`signups`).
+  Ekip panelinde "Davet kodları": kod açma, kullanım, bağlantı kopyalama, kapatma, yer ekleme. [O] `test-signup.sql`,
+  kayıt uçtan uca [E]
 - **Günlük plan uyarısı** (v145; velinin isteği, 2026-11-30: "günlük sorusunu arttırdım, benden 10 dolar istemedi…
   uyarıyı gösterelim"): bedava planda veli Günlük plan'da toplamı plan sınırının (20) üstüne çıkarınca "Bedava planda
   çocuğa günde en çok 20 soru gelir. Bu ayar saklanır; aile planında geçerli olur." notu çıkar, kaydedince bildirim de

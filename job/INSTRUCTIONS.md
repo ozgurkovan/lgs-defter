@@ -34,12 +34,23 @@ hopes they do well in private-school scholarship exams (bursluluk sınavları). 
 
 ## Two tasks, two roles (velinin kararı, 2026-11-25)
 
-This file is used by two scheduled tasks. Your task prompt names your role; if it names none, you are
-ROUTINE.
+This file is used by three scheduled tasks. Your task prompt names your role; if it names none, you
+are ROUTINE.
+
+- BOOK: runs every hour on a strong model and does ONLY the books children read (velinin kararı,
+  2026-11-30, after a book's questions written by the small model turned out fragmentary: "Haiku ile
+  olmaz bu iş"). Book work is split in two to keep it cheap ("Haiku bunları text yapsa, sonra Sonnet
+  okusa"): the ROUTINE task turns the page photos into text and hands the upload over
+  (`route = kitap`); the BOOK task reads that text and does everything that needs judgement. In this
+  order: section 0 (log the run, with "kitap: " at the start of the summary), section 1f for the
+  uploads handed over, section 1f-2, section 5. Nothing else.
 
 - ROUTINE: the hourly task, a small and cheap model. It does everything in this file EXCEPT writing
   new questions: it skips section 1c and section 2 and never writes a pool question or a mistake
-  question, even if the run has time left. It tries every upload first, new denemes included, and
+  question, even if the run has time left. The two questions for a liked question (1e) are still
+  yours. For a book a child read (`okuma`) you do only the first step, turning the pages into text
+  (1f, step T); you never write a book question and you skip 1f-2. It tries every upload first, new
+  denemes included, and
   hands a deneme up to the WRITER only when it cannot finish it reliably (velinin kararı, 2026-11-25:
   "Haiku yapamayınca Opus'a bıraksa, Opus yapsa"; see "ROUTINE and denemes" in section 1).
 - WRITER: runs three times a day on a strong model until 2026-12-31 (velinin kararı, 2026-11-25:
@@ -436,36 +447,148 @@ them every day until the exam date, at least 10 a day, and never after the exam.
 several uploads, a few chapters at a time; the child may write "Kitap bitti" in the note.
 
 The pages are the family's own book. Keep the photos and the text in this private app, never anywhere
-public, and do not copy long passages into questions.
+public, and do not copy long passages into questions. The text of a book is never stored in the
+database: not in `questions`, not in `book_catalog`, not in a note. Only our own questions and our own
+outline are stored.
+
+**Step T, text (ROUTINE).** For each `okuma` upload in `ids`: patch it `processing`, download its
+photos, and write what is printed on them to `.work/kitap/<book_id>/<submission_id>.md`, in `sort`
+order. This is plain copying, no judgement:
+- One block per photo: `## Fotoğraf <sort>, sayfa <printed page number or "?">` (a photo of an open
+  book has two pages: write both, each under its own page number).
+- Copy the text as printed, including speech bubbles (`Balon (Recai): ...`). Do not correct,
+  shorten, summarise or explain. Keep Turkish letters exactly (ç, ğ, ı, İ, ö, ş, ü).
+- A picture that carries part of the story: one line, `[resim: what it shows]`.
+- A word or line you cannot read: `[okunamadı]` in its place. A page that is rotated or upside down
+  is still read; a page you cannot read at all: `[okunamadı: sayfanın tamamı]`. Never guess.
+- The cover and the title page: write the title, author, publisher and series as printed.
+Then hand it over: `patch "submissions?id=eq.<id>" '{"route": "kitap", "status": "submitted"}'` and
+write nothing else (no `result_note`). This is an exception to the rule about never putting an upload
+back to `submitted`; a row with `route = kitap` does not come back in `ids`. If every photo is
+unusable, do not hand it over: end it as `error` with a note to the child.
+
+**The rest (BOOK).** Find the uploads handed over:
+```
+node tools/sb.mjs get "submissions?status=eq.submitted&kind=eq.okuma&route=eq.kitap&select=*,submission_photos(*),profiles!submissions_student_id_fkey(display_name,grade)&order=submitted_at"
+node tools/sb.mjs get "books?exam_date=gte.<today>&exam_date=lte.<tomorrow>&select=id"
+```
+If both are empty, log "kitap: bekleyen iş yok." and stop. Uploads of the same book waiting together
+are one piece of work: handle them together, in the order they were sent. For each book, patch its
+uploads `processing` and read the text files in `.work/kitap/<book_id>/`. Look at a photo itself only
+where the text says `[okunamadı]`, where a `[resim: ...]` matters to the story, or when a text file is
+missing (then read that upload's photos directly).
+
+**Book catalog (velinin kararı, 2026-11-30: "kitapları ve sorularını tutmalıyız, verify ettik mi aynı
+soruları sorarız").** A book is worked through once; later children who upload the same book get the
+questions already written. Before writing anything, look the book up:
+```
+node tools/sb.mjs get "book_catalog?curriculum=eq.<tr|us-pa>&select=id,title,author,publisher,series,pages_to,complete,fingerprint,summary,verified&order=created_at.desc"
+```
+It is the same book only when title, author and publisher (and series number) agree AND the story
+agrees with the row's `summary` and `fingerprint`. The title the child typed is a hint, never proof.
+When in doubt, it is a new book. Note the page range of this child's uploads (`p_from`–`p_to`).
+- **Known book, pages already covered** (`p_to` <= the row's `pages_to`): write nothing. Give the
+  child the questions for her pages:
+  `node tools/sb.mjs post rpc/book_catalog_apply '{"book": "<book_id>", "cat": "<catalog_id>", "p_from": <p_from>, "p_to": <p_to>, "sub": "<submission_id>"}'`
+  (it returns how many it gave; they arrive in story order). Then step 5.
+- **Known book, new pages** (she uploaded pages beyond `pages_to`, or the ending the catalog lacks):
+  write questions for the new part only (steps 2–4), add them to the catalog with the next `seq`
+  numbers, patch the row's `pages_to`, `complete`, `summary` and `fingerprint`, then call
+  `book_catalog_apply` for her whole page range.
+- **New book**: do steps 2–4, creating the catalog row first (`post book_catalog` with `title`,
+  `author`, `publisher`, `series`, `curriculum`, `grade` = the child's grade, `first_submission_id`),
+  then `book_catalog_apply`.
+A catalog row is finished with: `pages_to` (the last page your questions cover), `complete` (true only
+if the pages reach the story's ending), `summary` (your outline, in our own words, at most about 300
+words) and `fingerprint` (`{"kisiler": [...], "bolumler": [...]}`: main characters and the parts of
+the story, in our own words). Leave `verified` alone: the team sets it in its panel.
+
+The questions are written from the story, not page by page (velinin
+kararı, 2026-11-30: the earlier rule, "about 3 questions per page, at least 100 per book", produced
+isolated page trivia with throwaway wrong choices, in mixed order; the family found them "parça parça,
+anlamlı değil").
 
 1. Read every photo in `sort` order and note the printed page numbers. If a photo is unreadable, skip
-   it and say so in `result_note` ("12. sayfa bulanık, tekrar çekip gönder").
-2. Count the questions the book already has (`questions?book_id=eq.<book_id>&variant_of=is.null&select=id`).
-   The target is **at least 100 questions per book**:
-   - Write about 3 questions per page of this upload. Once the book has 100, write about 1 per page for
-     further pages.
-   - If the book is finished (the note says so, or the story clearly ends) and it is still under 100,
-     add questions over all its pages until it reaches 100.
-   - Never pad with trivial or repeated questions. If a short picture book cannot carry 100 good
-     questions, stop where quality stops and say so in `result_note`.
-3. Ask what shows reading and understanding: who, what, where, when, why; the order of events; cause
-   and effect; how a character felt and why; the meaning of a word in its sentence; the main idea of a
-   part; a simple inference ("Sence Ayşe neden sustu?"). Every question must be answerable from the
-   pages. No page-number trivia, and nothing a child who skipped the book could guess.
-   - Grades 1–3: three choices A–C. Grade 4: four choices A–D. One correct answer, plausible wrong ones
-     taken from the story itself.
-   - Short sentences at the child's reading level.
-   - `hint` points back to the part of the story ("Ali'nin ormana neden gittiğini hatırla").
-   - `solution` explains with the story in one or two sentences, quoting at most a few words.
-4. Insert the questions in page order (the app asks them in that order) with:
-   - `source='okuma'`, `book_id`, `submission_id`;
-   - `subject='turkce'`, `topic_id='g<grade>.turkce.kitap-okuma'` for the child's grade;
-   - `styles=['okuma']`, `source_note='Sayfa 12'` (or `'Sayfa 12–13'`);
-   - `target_seconds=60`, `verified=true`.
+   it and say so in `result_note` ("12. sayfa bulanık, tekrar çekip gönder"). If the same book came in
+   several uploads waiting together, read them all first, in the order they were sent, and treat them
+   as one book.
+2. Before writing any question, write the outline of what you read to `.work/kitap/<book_id>/ozet.md`:
+   the characters and who they are to each other, the setting, the problem, the events in order, the
+   turning point, the ending if it is there, and what the book is really about. Note the pages of
+   each part. If the book is already in the catalog, read its `summary` and its questions first
+   (`book_catalog_questions?catalog_id=eq.<id>&select=seq,page_from,page_to,stem&order=seq`) so that
+   the new part continues the story and repeats nothing.
+3. How many: about 50 to 60 questions for a whole story book of 60 to 100 pages; scale with the
+   length (roughly two questions for every three pages read, never more than 70 for one book, fewer
+   for a short picture book). Quality comes first: stop where good questions stop and say so in
+   `result_note`. Never pad.
+   The mix, along the story: the key events and their order; why things happen (causes, reasons,
+   consequences); the characters (what they want, how they feel, how they change, how they treat each
+   other); questions that connect two parts of the book; the meaning of a word or expression in its
+   sentence; the main idea of a part and of the whole book; one or two simple inferences ("Sence Ayşe
+   neden sustu?").
+   Every question must:
+   - make sense on its own to a child who read the book: the stem names the character and the
+     situation ("Ali, dedesinin gideceğini öğrenince ne yaptı?"). Never "Bu sayfada ne oldu?", never a
+     stem that only works if the child sees a particular page;
+   - ask about something that matters to the story. No incidental detail a careful reader would not
+     remember (where someone stood, the colour of a thing, an exact number);
+   - have wrong choices that are plausible and come from the story's world: something that happens
+     elsewhere in the book, or a natural misunderstanding, as long and as serious as the right one. No
+     joke choice, nothing a child who skipped the book could rule out;
+   - be answerable from the pages, with exactly one right choice. Re-read the page when unsure; drop
+     the question if still unsure.
+   Grades 1–3: three choices A–C. Grade 4: four choices A–D. Short sentences at the child's reading
+   level. `hint` points back to the part of the story without giving the answer ("Ali'nin ormana neden
+   gittiğini hatırla"). `solution` explains with the story in one or two sentences, quoting at most a
+   few words. Spread the correct answers evenly over the letters.
+4. Save the questions in the catalog, not in `questions`: `post book_catalog_questions` with one row
+   per question: `catalog_id`, `seq` (1, 2, 3 ... in story order, continuing after the last `seq` the
+   book already has), `page_from`, `page_to`, `kind` (olay | neden | karakter | baglanti | kelime |
+   ana_fikir), `stem`, `choices`, `answer`, `hint`, `solution`. Then `book_catalog_apply` (above) copies
+   the ones for her pages into her book, in order; never insert a book question into `questions`
+   yourself, except in 1f-2.
    Do not open the kitap-okuma topic for the child (no `topic_status`, no `topic` item). These questions
    reach the child only as the book's daily questions and, when missed, through hata tekrarı.
-5. Patch the submission `done` with a warm Turkish `result_note` to the child, for example "14 sayfadan
-   42 soru hazırladım. Sınavına kadar her gün Bugün sayfasında, konu tekrarının altında gelecek."
+5. Patch every upload of the book `done` (`processed_at` now) with a warm Turkish `result_note` to the
+   child, for example "Kitabın 40 sayfasından 28 soru hazırladım. Sınavına kadar her gün Bugün
+   sayfasında, konu tekrarının altında gelecek." If the pages stop before the story ends, say so and
+   ask for the rest ("Kitabın sonu yok; kalan sayfaları da çekip gönderirsen onlardan da soru
+   hazırlarım"). Do not mention other children or that the questions were ready. Then delete the
+   text files of this book (`.work/kitap/<book_id>/*.md` except `ozet.md`): the book's text is not kept.
+
+#### 1f-2. The exam is near: more questions where the child went wrong (BOOK, every run)
+
+Velinin kararı, 2026-11-30: "sınav yarın olduğu için vakti yok; yanlış yaparsa oralardan soru sor."
+A wrong book answer normally comes back in hata tekrarı from the next day, which is too late when the
+book's exam is today or tomorrow. So, every run, also when there is no new upload:
+```
+node tools/sb.mjs get "books?exam_date=gte.<today>&exam_date=lte.<tomorrow>&select=id,student_id,title,exam_date"
+```
+(dates in Europe/Istanbul). If there are none, go on. For each such book:
+1. Find what the child missed on it:
+   `reviews?student_id=eq.<student_id>&track=eq.book&correct=eq.false&voided=eq.false&select=question_id,answered_at,questions(id,book_id,source_note,stem,answer)`
+   and keep the rows whose question belongs to this book.
+2. Find what you already wrote for those misses:
+   `questions?book_id=eq.<book_id>&source_note=like.*tekrar*&select=source_note`. A miss is handled when
+   a `source_note` ends with the first 8 characters of its question id.
+3. For each miss not handled yet (at most 15 misses per book per run, newest first): read the book's
+   `summary` in the catalog and look again at the page or pages named in its `source_note` (the photos
+   are under the book's submissions:
+   `submissions?book_id=eq.<book_id>&select=id,submission_photos(storage_path,sort)`), and write 2 new
+   questions about that same part of the story, from another side: what happened just before or
+   after, why a character did it, how they felt, what a word there means. Not the missed question
+   with other words. The quality rules of 1f step 3 apply in full.
+4. Insert them into `questions` as ordinary book questions (`source='okuma'`, `book_id`,
+   `subject='turkce'`, `topic_id='g<grade>.turkce.kitap-okuma'`, `styles=['okuma']`,
+   `target_seconds=60`, `verified=true`, three choices A–C up to grade 3), with `variant_of` and
+   `catalog_q_id` empty, so that the app shows them today in the book's own card, after the questions
+   already there. These are for this child tonight; they are not added to the catalog.
+   `source_note` = the page of the missed question, then " · tekrar ", then the first 8 characters of
+   the missed question's id, for example `'Sayfa 12 · tekrar 3f9a1c2e'`.
+5. Never write these for a question that is itself such a "tekrar" question, so that the chain stops.
+
+In the run summary add "kitap (sınav yakın): N soru" when N > 0.
 
 ## 1g. Hero likeness from a photo (every run)
 

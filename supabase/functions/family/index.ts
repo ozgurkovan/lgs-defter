@@ -1,4 +1,5 @@
 // Aile yönetimi: veliler uygulamanın içinden çocuk ekler, siler ve ikinci bir veli ekler.
+// Kayıt (action 'signup'): veli davet koduyla kendi hesabını açar; bu işlem giriş istemez (supabase/signup.sql).
 // Hesap açma/silme yetkisi sadece burada (sunucuda) vardır; her istekte isteyenin veli olduğu
 // ve işlem yaptığı çocuğun kendi çocuğu olduğu kontrol edilir.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -24,6 +25,44 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },
   });
+
+  // Kayıt: giriş yapmamış veli davet koduyla hesap açar. Kod sayılıdır; hesap açılamazsa yer geri verilir. Açık kayıt
+  // (Supabase signup) kapalı kalır: hesap yalnızca buradan, geçerli kodla açılır. Onay metni kabul edilmeden açılmaz.
+  let first: Record<string, unknown> = {};
+  try { first = await req.clone().json(); } catch { /* aşağıda yeniden okunur */ }
+  if (first.action === 'signup') {
+    const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+    const mail = s(first.email).toLowerCase();
+    const who = s(first.name);
+    const pass = typeof first.password === 'string' ? first.password : '';
+    const code = s(first.code).toUpperCase();
+    const version = s(first.consent_version);
+    // Yanlış kod denemelerini yavaşlat.
+    const fail = async (status: number, error: string) => { await new Promise((r) => setTimeout(r, 600)); return reply(status, { error }); };
+    if (first.consent !== true || !version) return fail(400, 'Hesap açmak için onay metnini kabul etmelisiniz.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) || mail.length > 200) return fail(400, 'E-posta adresi geçersiz.');
+    if (pass.length < 8 || pass.length > 200) return fail(400, 'Şifre en az 8 karakter olmalı.');
+    if (!who || who.length > 60) return fail(400, 'Adınızı yazın.');
+    if (!/^[A-Z0-9]{4,20}$/.test(code)) return fail(400, 'Davet kodu geçersiz.');
+    const { data: cur, error: useErr } = await admin.rpc('invite_use', { c: code });
+    if (useErr) return fail(500, 'Şu an kayıt alınamıyor. Biraz sonra tekrar deneyin.');
+    if (!cur) return fail(400, 'Davet kodu geçersiz ya da dolmuş. Şu an yeni kayıt almıyoruz.');
+    const { data: made, error: mkErr } = await admin.auth.admin.createUser({ email: mail, password: pass, email_confirm: true });
+    if (mkErr || !made?.user) {
+      await admin.rpc('invite_release', { c: code });
+      return fail(400, /already|registered|exists/i.test(mkErr?.message ?? '')
+        ? 'Bu e-posta ile zaten bir hesap var. Giriş yapın ya da şifrenizi sıfırlayın.' : 'Hesap açılamadı. Biraz sonra tekrar deneyin.');
+    }
+    const id = made.user.id;
+    const { error: pErr } = await admin.from('profiles').insert({ id, role: 'parent', display_name: who, curriculum: cur as string });
+    if (pErr) {
+      await admin.auth.admin.deleteUser(id);
+      await admin.rpc('invite_release', { c: code });
+      return fail(500, 'Hesap açılamadı. Biraz sonra tekrar deneyin.');
+    }
+    await admin.from('signups').insert({ parent_id: id, code, consent_version: version });
+    return reply(200, { ok: true });
+  }
 
   // İsteyen kim? Veli mi?
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');

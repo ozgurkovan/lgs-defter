@@ -697,12 +697,73 @@ function viewLogin() {
         : error ? 'Şu an gönderilemedi (saatte en fazla 2 sıfırlama e-postası gidebiliyor). Biraz sonra tekrar dene ya da velinden yardım iste.'
         : 'Bu adres kayıtlıysa şifre sıfırlama bağlantısı gönderildi. E-postadaki bağlantıya dokun.';
       forgot.disabled = false;
-    } }, 'Şifremi unuttum'));
+    } }, 'Şifremi unuttum'),
+    // Veli kendi hesabını açar (davet koduyla).
+    h('button', { class: 'ghost block su-link', type: 'button', onclick: () => viewSignup() }, 'Hesabınız yok mu? Davet koduyla kayıt olun'));
   render(
     h('div', { class: 'stack', style: 'padding-top: 12vh' },
       // Giriş ekranının başlığı: logo ve ad (eskiden "LGS 2027" etiketi ve "Defter" başlığı; ad değişti, 2026-11-17).
       h('h1', { class: 'brand-title' }, brandMark()),
       h('p', { class: 'muted' }, 'Yanlışların nereden geldiğini bul, öğrendiğini unutma.')),
+    form);
+}
+
+/* Velinin kendi hesabını açması (velinin isteği, 2026-11-30: "kendileri login oluşturabilsinler… biraz kısıtlasak baştan,
+   feedback için"). Davet koduyla: kod bir gruba verilir ve sayılıdır (supabase/signup.sql); hesabı sunucu işlevi açar
+   (family, action 'signup'). Bağlantıdaki ?kod=… kodu doldurur. Onay metni kabul edilmeden hesap açılmaz; metnin sürümü
+   kayıtla birlikte saklanır. Çocukları veli girişten sonra Ayarlar → Aile'den ekler. */
+const CONSENT_VERSION = '2026-12-01';
+const CONSENT_TEXT = [
+  ['Kimiz', 'Telafio, çocukların yanlış yaptığı soruları ve konuları düzenli tekrarlarla çalışmasına yardım eden bir uygulamadır.'],
+  ['Hangi bilgileri tutuyoruz', 'Sizin adınız ve e-posta adresiniz. Çocuğunuz için yazdığınız ad (takma ad olabilir), sınıfı, çözdüğü sorular, verdiği cevaplar ve süreler, yüklediği deneme, soru ve kitap sayfası fotoğrafları. Kimlik numarası, adres ya da okul adı istemiyoruz.'],
+  ['Ne için kullanıyoruz', 'Çocuğunuzun çalışma planını, yanlışlarının tekrarlarını ve size gösterilen raporu hazırlamak için. Reklam göstermiyoruz, bilgilerinizi satmıyoruz ve reklam amacıyla kimseyle paylaşmıyoruz.'],
+  ['Fotoğraflar ve yapay zekâ', 'Yüklenen fotoğrafları yapay zekâ okur: denemeyi notlar, sorunun çözümünü yazar, çocuğun takıldığı konuyu belirler. Yüklediğiniz soru yalnızca sizin ailenize gösterilir. Hangi konunun ve kazanımın sorulduğu bilgisi, bütün öğrenciler için kendi yazdığımız yeni soruları hazırlarken kullanılır. Fotoğraflarda başkalarının adı ya da yüzü görünmemesine dikkat edin.'],
+  ['Kimler işliyor', 'Bilgiler bulut hizmet sağlayıcılarımızın sunucularında saklanır ve yapay zekâ hizmet sağlayıcımız tarafından işlenir; bu sunucular yurt dışında olabilir.'],
+  ['Silme ve sorular', 'Bir çocuğun hesabını ve fotoğraflarını Ayarlar → Aile bölümünden silebilirsiniz. Kendi hesabınızın silinmesini ya da bilgilerinizin bir kopyasını Ayarlar → Bize yazın bölümünden isteyebilirsiniz.'],
+  ['Onayınız', 'Hesap açarak 18 yaşından büyük olduğunuzu, ekleyeceğiniz çocukların velisi ya da yasal temsilcisi olduğunuzu ve bilgilerin yukarıda anlatıldığı şekilde işlenmesini kabul ettiğinizi onaylarsınız.'],
+];
+function viewSignup() {
+  history.replaceState(null, '');
+  let preset = '';
+  try { preset = (new URLSearchParams(location.search).get('kod') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20); } catch (e) { preset = ''; }
+  const name = h('input', { id: 'su-name', autocomplete: 'name', maxlength: 60, required: true });
+  const email = h('input', { id: 'su-email', type: 'email', autocomplete: 'username', inputmode: 'email', required: true });
+  const pass = h('input', { id: 'su-password', type: 'password', autocomplete: 'new-password', minlength: 8, required: true });
+  const code = h('input', { id: 'su-code', autocomplete: 'off', autocapitalize: 'characters', maxlength: 20, required: true, value: preset });
+  const ok = h('input', { id: 'su-consent', type: 'checkbox' });
+  const msg = h('p', { class: 'error', hidden: true });
+  const say = (text) => { msg.textContent = text; msg.hidden = false; };
+  const btn = h('button', { class: 'primary block', type: 'submit' }, 'Hesap aç');
+  const form = h('form', { class: 'card', onsubmit: async (e) => {
+    e.preventDefault();
+    msg.hidden = true;
+    if (pass.value.length < 8) return say('Şifre en az 8 karakter olmalı.');
+    if (!ok.checked) return say('Hesap açmak için onay metnini kabul etmelisiniz.');
+    btn.disabled = true;
+    try {
+      await familyCall({ action: 'signup', name: name.value.trim(), email: email.value.trim(), password: pass.value,
+        code: code.value.trim().toUpperCase(), consent: true, consent_version: CONSENT_VERSION });
+    } catch (err) { btn.disabled = false; return say(err.message || 'Hesap açılamadı.'); }
+    const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
+    if (error) { btn.disabled = false; viewLogin(); return toast('Hesabınız açıldı. Giriş yapın.'); }
+    try { history.replaceState(null, '', location.pathname); } catch (e2) { /* adres değiştirilemedi */ }
+    start().catch((err) => render(failBox(err)));
+  } },
+    h('label', { class: 'field' }, 'Adınız', name),
+    h('label', { class: 'field' }, 'E-posta', email),
+    h('label', { class: 'field' }, 'Şifre (en az 8 karakter)', pass),
+    h('label', { class: 'field' }, 'Davet kodu', code),
+    h('p', { class: 'small muted' }, 'Şu an yalnızca davet koduyla kayıt alıyoruz. Kodunuz yoksa size kodu veren kişiye sorun.'),
+    h('details', { class: 'su-consent' }, h('summary', {}, 'Bilgilendirme ve onay metni'),
+      h('div', { class: 'stack', style: 'gap: 8px; margin-top: 8px' },
+        CONSENT_TEXT.map(([title, text]) => h('div', {}, h('b', { class: 'small' }, title), h('p', { class: 'small muted' }, text))))),
+    h('label', { class: 'row small su-ok', for: 'su-consent' }, ok, h('span', {}, 'Bilgilendirme ve onay metnini okudum, kabul ediyorum. 18 yaşından büyüğüm ve ekleyeceğim çocukların velisiyim.')),
+    msg, btn,
+    h('button', { class: 'block', type: 'button', onclick: () => viewLogin() }, 'Hesabım var, giriş yap'));
+  render(
+    h('div', { class: 'stack', style: 'padding-top: 8vh' },
+      h('h1', { class: 'brand-title' }, brandMark()),
+      h('p', { class: 'muted' }, 'Veli hesabı açın; çocuklarınızı girişten sonra Ayarlar\'dan eklersiniz.')),
     form);
 }
 
@@ -4675,11 +4736,69 @@ async function viewFeedback() {
 }
 // Ekibin gelen kutusu: cevap bekleyenler ve acil olanlar önce.
 async function feedbackInbox() {
-  const [rows, asks, todo] = await Promise.all([
+  const [rows, asks, todo, invites, books] = await Promise.all([
     q(sb.rpc('feedback_inbox')).then((x) => x || []),
     sb.rpc('admin_unlock_requests').then(({ data }) => data || [], () => []),
     sb.rpc('feedback_todo').then(({ data }) => data || [], () => []),
+    sb.rpc('admin_invites').then(({ data }) => data || [], () => []),
+    sb.rpc('admin_books').then(({ data }) => data || [], () => []),
   ]);
+  // Kitap kataloğu (velinin isteği, 2026-11-30: "kitapları ve sorularını tutmalıyız, verify ettik mi aynı soruları
+  // sorarız"): bir kitabın soruları bir kez yazılır, sonraki çocuklara aynıları verilir. Ekip soruları okur ve onaylar.
+  const bookBox = books.length ? h('section', { class: 'card stack fb-books', style: 'gap: 8px' },
+    h('h2', {}, 'Kitaplar'),
+    h('p', { class: 'small muted' }, 'Çocukların yüklediği kitaplar. Bir kitabın soruları bir kez yazılır; aynı kitabı yükleyen sonraki çocuk aynı soruları alır. Soruları okuyup onaylayın.'),
+    books.map((b) => {
+      const list = h('div', { class: 'stack fb-book-qs', style: 'gap: 6px', hidden: true });
+      const open = h('button', { class: 'ghost small', onclick: async () => {
+        if (!list.hidden) { list.hidden = true; return; }
+        list.hidden = false;
+        if (list.childElementCount) return;
+        const rows = (await sb.rpc('admin_book_questions', { cat: b.id })).data || [];
+        fill(list, rows.map((x) => h('div', { class: 'small' + (x.active ? '' : ' muted') },
+          h('b', {}, `${x.seq}. `), x.stem, x.active ? null : h('span', { class: 'tag red' }, 'Kapalı'),
+          h('div', { class: 'muted' }, Object.entries(x.choices || {}).map(([k, v]) => `${k === x.answer ? '✓ ' : ''}${k}) ${v}`).join('   ')))));
+      } }, 'Soruları göster');
+      return h('div', { class: 'stack', style: 'gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule)' },
+        h('div', { class: 'spread' }, h('b', {}, b.title),
+          h('span', { class: 'tag ' + (b.verified ? 'green' : 'amber') }, b.verified ? 'Onaylandı' : 'Onay bekliyor')),
+        h('p', { class: 'small muted num' }, [`${b.questions} soru`, `${b.children} çocuk`, b.closed ? `${b.closed} kapalı soru` : null,
+          b.reports ? `${b.reports} bildirim` : null, b.complete ? null : t('kitabın sonu eksik')].filter(Boolean).join(' · ')),
+        h('div', { class: 'row', style: 'gap: 6px; flex-wrap: wrap' }, open,
+          h('button', { class: 'ghost small', onclick: async () => {
+            try {
+              if ((await q(sb.rpc('admin_book_verify', { cat: b.id, ok: !b.verified }))) !== true) throw new Error('yetki');
+              feedbackInbox();
+            } catch (e) { toast('Kaydedilemedi.'); }
+          } }, b.verified ? 'Onayı geri al' : 'Onayla')),
+        list);
+    })) : null;
+  // Davet kodları (velinin isteği, 2026-11-30: kayıt davet koduyla, sınırlı sayıda aile). Ekip kod açar, sayısını değiştirir,
+  // kapatır; kayıt bağlantısı kodu kendiliğinden doldurur.
+  const invCode = h('input', { 'aria-label': 'Yeni davet kodu', placeholder: 'Örn. VELI30', maxlength: 20, style: 'flex: 1; min-width: 120px' });
+  const invUses = h('input', { 'aria-label': 'Kaç aile', type: 'number', min: 1, max: 10000, value: 30, inputmode: 'numeric', style: 'width: 84px' });
+  const invSave = async (c, cur, uses, memo, active) => {
+    try {
+      if ((await q(sb.rpc('admin_invite_save', { c, cur, uses, memo, is_active: active }))) !== true) throw new Error('yetki');
+      feedbackInbox();
+    } catch (e) { toast(/invite_code_format/.test(e.message || '') ? 'Kod 4-20 harf ya da rakam olmalı.' : 'Kaydedilemedi.'); }
+  };
+  const inviteLink = (c) => `${location.origin}${location.pathname}?kod=${c}`;
+  const inviteBox = h('section', { class: 'card stack fb-invites', style: 'gap: 8px' },
+    h('h2', {}, 'Davet kodları'),
+    h('p', { class: 'small muted' }, 'Yeni veliler bu kodlarla kendi hesabını açar. Kod dolunca kayıt kapanır. Bağlantıyı gönderirseniz kod kendiliğinden yazılır.'),
+    invites.map((i) => h('div', { class: 'stack', style: 'gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule)' },
+      h('div', { class: 'spread' }, h('b', { class: 'num' }, i.code),
+        h('span', { class: 'tag ' + (!i.active ? 'red' : i.used >= i.max_uses ? 'amber' : 'green') }, !i.active ? 'Kapalı' : i.used >= i.max_uses ? 'Doldu' : 'Açık')),
+      h('p', { class: 'small muted num' }, `${i.max_uses} aileden ${i.used} tanesi kayıt oldu`),
+      h('div', { class: 'row', style: 'gap: 6px; flex-wrap: wrap' },
+        h('button', { class: 'ghost small', onclick: async () => {
+          try { await navigator.clipboard.writeText(inviteLink(i.code)); toast('Bağlantı kopyalandı.'); } catch (e) { toast(inviteLink(i.code)); }
+        } }, 'Bağlantıyı kopyala'),
+        h('button', { class: 'ghost small', onclick: () => invSave(i.code, i.curriculum, i.max_uses, i.note, !i.active) }, i.active ? 'Kapat' : 'Yeniden aç'),
+        h('button', { class: 'ghost small', onclick: () => invSave(i.code, i.curriculum, i.max_uses + 10, i.note, i.active) }, '10 yer ekle')))),
+    h('div', { class: 'row fb-invite-new' }, invCode, invUses,
+      h('button', { class: 'block', onclick: () => invSave(invCode.value, 'tr', Math.round(+invUses.value || 0), null, true) }, 'Kod aç')));
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('p', { class: 'label' }, 'Ekip'),
@@ -4695,6 +4814,8 @@ async function feedbackInbox() {
       todo.map((x) => h('button', { class: 'ghost fb-row', style: 'text-align: left', onclick: () => { state.fbThread = { id: x.parent_id, name: x.name }; viewFeedback(); } },
         h('span', { class: 'small' }, [FB_CATS[x.category] && t(FB_CATS[x.category]), x.text].filter(Boolean).join(' · ')),
         h('span', { class: 'small muted' }, ` · ${x.name} · ${fbWhen(x.created_at)}`)))) : null,
+    inviteBox,
+    bookBox,
     h('h2', {}, 'Geri bildirimler'),
     rows.length ? h('section', { class: 'stack', style: 'gap: 8px' }, rows.map((r) =>
       h('button', { class: 'card stack fb-row', style: 'gap: 4px; text-align: left', onclick: () => { state.fbThread = { id: r.parent_id, name: r.name }; viewFeedback(); } },

@@ -867,3 +867,13 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .quota-later > .note { margin: 8px 0 0; }
 /* Günlük plandaki aç/kapa satırları: onay kutusu yazının yanında, küçük (önceden satır genişliğinde çiziliyordu). */
 label.row > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--accent); }
+/* Kayıt (davet koduyla) */
+.su-consent { margin: 4px 0; }
+.su-consent > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.su-ok { align-items: flex-start; flex-wrap: nowrap; margin: 8px 0; }
+.su-ok span { flex: 1; }
+.su-link { margin-top: 4px; }
+.fb-invites h2 { margin: 0; }
+.fb-invite-new { gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--rule); }
+.fb-books h2 { margin: 0; }
+.fb-book-qs { padding: 6px 0; }
