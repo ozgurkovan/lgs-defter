@@ -40,16 +40,17 @@ are ROUTINE.
 - BOOK: runs every hour on a strong model and does ONLY the books children read (velinin kararı,
   2026-11-30, after a book's questions written by the small model turned out fragmentary: "Haiku ile
   olmaz bu iş"). Book work is split in two to keep it cheap ("Haiku bunları text yapsa, sonra Sonnet
-  okusa"): the ROUTINE task turns the page photos into text and hands the upload over
-  (`route = kitap`); the BOOK task reads that text and does everything that needs judgement. In this
+  okusa"; tried and dropped, see 1f): the ROUTINE task only hands the upload over (`route = kitap`);
+  the BOOK task reads the pages and does everything. The saving comes from the book catalog: a book is
+  read once. In this
   order: section 0 (log the run, with "kitap: " at the start of the summary), section 1f for the
   uploads handed over, section 1f-2, section 5. Nothing else.
 
 - ROUTINE: the hourly task, a small and cheap model. It does everything in this file EXCEPT writing
   new questions: it skips section 1c and section 2 and never writes a pool question or a mistake
   question, even if the run has time left. The two questions for a liked question (1e) are still
-  yours. For a book a child read (`okuma`) you do only the first step, turning the pages into text
-  (1f, step T); you never write a book question and you skip 1f-2. It tries every upload first, new
+  yours. A book a child read (`okuma`) you only hand over to the BOOK task (1f) without opening its
+  photos; you never write a book question and you skip 1f-2. It tries every other upload first, new
   denemes included, and
   hands a deneme up to the WRITER only when it cannot finish it reliably (velinin kararı, 2026-11-25:
   "Haiku yapamayınca Opus'a bıraksa, Opus yapsa"; see "ROUTINE and denemes" in section 1).
@@ -451,21 +452,19 @@ public, and do not copy long passages into questions. The text of a book is neve
 database: not in `questions`, not in `book_catalog`, not in a note. Only our own questions and our own
 outline are stored.
 
-**Step T, text (ROUTINE).** For each `okuma` upload in `ids`: patch it `processing`, download its
-photos, and write what is printed on them to `.work/kitap/<book_id>/<submission_id>.md`, in `sort`
-order. This is plain copying, no judgement:
-- One block per photo: `## Fotoğraf <sort>, sayfa <printed page number or "?">` (a photo of an open
-  book has two pages: write both, each under its own page number).
-- Copy the text as printed, including speech bubbles (`Balon (Recai): ...`). Do not correct,
-  shorten, summarise or explain. Keep Turkish letters exactly (ç, ğ, ı, İ, ö, ş, ü).
-- A picture that carries part of the story: one line, `[resim: what it shows]`.
-- A word or line you cannot read: `[okunamadı]` in its place. A page that is rotated or upside down
-  is still read; a page you cannot read at all: `[okunamadı: sayfanın tamamı]`. Never guess.
-- The cover and the title page: write the title, author, publisher and series as printed.
-Then hand it over: `patch "submissions?id=eq.<id>" '{"route": "kitap", "status": "submitted"}'` and
-write nothing else (no `result_note`). This is an exception to the rule about never putting an upload
-back to `submitted`; a row with `route = kitap` does not come back in `ids`. If every photo is
-unusable, do not hand it over: end it as `error` with a note to the child.
+**Hand-over (ROUTINE).** You do not open a book's photos. For each `okuma` upload in `ids`:
+`patch "submissions?id=eq.<id>" '{"route": "kitap"}'` and nothing else (the status stays `submitted`, no
+`result_note`). A row with `route = kitap` does not come back in `ids`; the BOOK task takes it from
+there. (An earlier design had the small model copy the pages into text first; tried on 2026-12-01, the
+copy contained invented lines and the BOOK task had to read the photos anyway, so the step was dropped.)
+
+A book sent through the wrong door: children sometimes send the pages of a book they read with "Soru
+ekle" (`kind = soru`, photos marked `yapamadim`). If a `soru` upload is plainly a book (a cover, then
+consecutive pages of a story, no exercise questions), do not solve it as questions. Turn it into a
+book upload: `post books` with `student_id`, `title` (as printed on the cover) and `created_by` = the
+student; `patch` the submission with `kind: "okuma"`, `book_id` and `route: "kitap"`; `patch` its
+`submission_photos` with `photo_role: "kitap_sayfa"`. Only for grades 1–4. When in doubt, leave it as
+it is and process it as questions.
 
 **The rest (BOOK).** Find the uploads handed over:
 ```
@@ -474,9 +473,10 @@ node tools/sb.mjs get "books?exam_date=gte.<today>&exam_date=lte.<tomorrow>&sele
 ```
 If both are empty, log "kitap: bekleyen iş yok." and stop. Uploads of the same book waiting together
 are one piece of work: handle them together, in the order they were sent. For each book, patch its
-uploads `processing` and read the text files in `.work/kitap/<book_id>/`. Look at a photo itself only
-where the text says `[okunamadı]`, where a `[resim: ...]` matters to the story, or when a text file is
-missing (then read that upload's photos directly).
+uploads `processing`, download the photos to `.work/kitap/<book_id>/` and read them in `sort` order,
+noting the printed page numbers. Read the cover and the first pages first and look the book up in the
+catalog (below) before reading the rest: if the book is known and its pages are covered, you only need
+enough pages to be sure it is the same book and to know which page range this child sent.
 
 **Book catalog (velinin kararı, 2026-11-30: "kitapları ve sorularını tutmalıyız, verify ettik mi aynı
 soruları sorarız").** A book is worked through once; later children who upload the same book get the
@@ -555,7 +555,8 @@ anlamlı değil").
    sayfasında, konu tekrarının altında gelecek." If the pages stop before the story ends, say so and
    ask for the rest ("Kitabın sonu yok; kalan sayfaları da çekip gönderirsen onlardan da soru
    hazırlarım"). Do not mention other children or that the questions were ready. Then delete the
-   text files of this book (`.work/kitap/<book_id>/*.md` except `ozet.md`): the book's text is not kept.
+   downloaded photos and any text of this book from `.work/kitap/<book_id>/` (keep `ozet.md`): the
+   book's pages and text are not kept outside the family's own upload.
 
 #### 1f-2. The exam is near: more questions where the child went wrong (BOOK, every run)
 
