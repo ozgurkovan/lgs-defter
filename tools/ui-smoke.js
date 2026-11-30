@@ -1352,11 +1352,14 @@
       if (capIn) setTotal(capWas);
       check('Günlük plan: bedavada toplam 20\'yi geçince "çocuğa günde en çok 20 soru gelir, ayar saklanır" notu çıkar, altında çıkmaz',
         capOn && capOff, [!capIn && 'toplam kutusu yok', capIn && !capOn && 'not çıkmadı', capIn && !capOff && 'not kalkmadı'].filter(Boolean).join('; '));
-      // Bedavada kapalı özelliklerin ayarları velide de görünmez (velinin isteği, 2026-11-30): klavye, kahraman, oyunlar.
-      const vis = (sel) => { const el = document.querySelector(sel); return !!el && !el.closest('[hidden]'); };
-      const lockedHidden = !!capIn && !vis('#app input[aria-label="Klavye dersleri (Klavye sekmesi) açık"]') && !vis('#app .games-setting')
-        && !vis('#app input[aria-label="Kelime kartları (İngilizce sekmesi) açık"]');
-      check('Günlük plan: bedavada klavye, kelime kartları ve oyun ayarları velide görünmez', lockedHidden, lockedHidden ? '' : 'kapalı özelliğin ayarı görünüyor');
+      // Bedavada kapalı özelliklerin ayarları kapalı bir bölümde, açıklamasıyla durur (velinin isteği, 2026-11-30).
+      const later = document.querySelector('#app details.quota-later');
+      const inLater = (sel) => !!later?.querySelector(sel);
+      const laterOk = !!later && !later.open && /şu an açık değil/.test(later.textContent) && /ayarladığınız gibi açılır/.test(later.textContent)
+        && inLater('input[aria-label="Klavye dersleri (Klavye sekmesi) açık"]') && inLater('.games-setting')
+        && (isUsCurriculum(state.student) || inLater('input[aria-label="Kelime kartları (İngilizce sekmesi) açık"]'));
+      check('Günlük plan: bedavada klavye, kelime kartları, kahraman ve oyun ayarları "Aile planında açılan ayarlar" bölümünde kapalı durur, açıklaması var',
+        laterOk, laterOk ? '' : (later ? 'bölümün içeriği' : 'bölüm yok'));
       // Bize yazın (velinin isteği, 2026-11-25): Ayarlar'da kart, yazışma sayfası; bir şey göndermez.
       go('settings'); await settle();
       let fbCard = null;

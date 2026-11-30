@@ -4428,13 +4428,22 @@ function planSection(p) {
     // sıfırlanabilir (army.js).
     const armyRow = armySetting(p);
     const gamesRow = gamesSetting(p); // oyunları veli çocuk çocuk kapatır (plan.js)
-    // Bedava planda kapalı özelliklerin ayarları velide de görünmez (velinin isteği, 2026-11-30: "Hero'yu göstermeyeceğiz,
-    // klavye kısmını da; onların ayarları olmasa olur"). Satırlar gizlenir, değerleri kaydederken aynen korunur: aile
-    // planına geçince ayarlandığı gibi geri gelir.
-    if (!planAllows(planNow, 'words')) { wordsRow.hidden = true; feedRow.hidden = true; }
-    if (!planAllows(planNow, 'typing')) typingRow.hidden = true;
-    if (!planAllows(planNow, 'army')) armyRow.hidden = true;
-    if (!planAllows(planNow, 'army') && !planAllows(planNow, 'typing')) gamesRow.hidden = true;
+    // Bedava planda kapalı özelliklerin ayarları kapalı bir bölümde durur (velinin isteği, 2026-11-30: "çocuğun erişimi
+    // yok ama ayarları veli panelinde var… bir div'in içinde gizli kalır, veli açmaya çalıştığında: bu özellik çocuğunda
+    // açık olmadığı için şimdi ayarlayabilirsin ama sonra özellik açıldığında uygulanacak, demeliyiz"). Veli açıp
+    // ayarlayabilir, değerler kaydedilir; aile planına geçince ayarlandığı gibi açılır.
+    const laterRows = [
+      !planAllows(planNow, 'words') ? wordsRow : null,
+      !planAllows(planNow, 'typing') ? typingRow : null,
+      !planAllows(planNow, 'words') ? feedRow : null,
+      !planAllows(planNow, 'army') ? armyRow : null,
+      !planAllows(planNow, 'army') && !planAllows(planNow, 'typing') ? gamesRow : null,
+    ].filter(Boolean);
+    const openRows = [wordsRow, typingRow, feedRow, armyRow, gamesRow].filter((r) => !laterRows.includes(r));
+    const laterBox = laterRows.length ? h('details', { class: 'quota-later' },
+      h('summary', {}, 'Aile planında açılan ayarlar'),
+      h('p', { class: 'note small' }, 'Bu özellikler çocuğunuzda şu an açık değil. İsterseniz şimdiden ayarlayın: ayarlarınız kaydedilir, aile planına geçtiğinizde ayarladığınız gibi açılır. O zamana kadar çocuğun ekranında bir şey değişmez.'),
+      laterRows) : null;
     const save = h('button', { class: 'primary block', onclick: async () => {
       const by = Object.fromEntries(subjects.map((s) => [s, Math.min(60, Math.max(0, Math.round(+inputs[s].value || 0)))]));
       if (!planTotal(by)) return toast('En az bir derse soru ver.');
@@ -4460,7 +4469,7 @@ function planSection(p) {
         + (days ? `, çalıştığı ${days} günde ortalama ${fmtMinutes(sum('week') / days)}.` : '.')),
       h('p', { class: 'small muted' }, 'Her dersten günde en fazla kaç soru gelsin? Önce hata tekrarları, sonra konu tekrarları gelir; kalan sayı en zayıf konulardan ek çalışmayla dolar. Süre, soruyu açtığı andan şıkkı seçtiği ana kadar ölçülür.'),
       h('div', { class: 'spread', style: 'padding: 8px 0' }, h('label', {}, h('b', {}, 'Günde toplam'), h('span', { class: 'small muted' }, ' · değiştirince derslere aynı oranla dağılır')), totalInput),
-      rowsEl, totalLine, capNote, holidayRow, wordsRow, typingRow, feedRow, armyRow, gamesRow, save);
+      rowsEl, totalLine, capNote, holidayRow, openRows, laterBox, save);
   })().catch(() => fill(box, h('p', { class: 'label' }, 'Günlük plan'), h('p', { class: 'small muted' }, 'Yüklenemedi, sayfayı yenile.')));
   return box;
 }

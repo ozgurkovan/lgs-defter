@@ -193,9 +193,10 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   uyarıyı gösterelim"): bedava planda veli Günlük plan'da toplamı plan sınırının (20) üstüne çıkarınca "Bedava planda
   çocuğa günde en çok 20 soru gelir. Bu ayar saklanır; aile planında geçerli olur." notu çıkar, kaydedince bildirim de
   bunu söyler; ayar yine kaydedilir, çocuğa 20 soru gelir. Aile planında not yok. Bedavada kapalı özelliklerin (kelime
-  kartları ve kahramanı besleme, klavye, asker / balerin kahraman, oyunlar) ayar satırları velinin Günlük plan'ında da
-  görünmez (velinin isteği: "Hero'yu göstermeyeceğiz, klavye kısmını da; onların ayarları olmasa olur"); kaydedilen
-  değerler korunur, aile planında geri gelir. [A]
+  kartları ve kahramanı besleme, klavye, asker / balerin kahraman, oyunlar) ayar satırları velinin Günlük plan'ında
+  "Aile planında açılan ayarlar" adlı kapalı bölümde durur (velinin isteği: "bir div'in içinde gizli kalır, veli açmaya
+  çalıştığında: şimdi ayarlayabilirsin ama özellik açıldığında uygulanacak, demeliyiz"); bölümün başında bu açıklama
+  yazar, veli ayarlayıp kaydedebilir, çocuğun ekranı değişmez, aile planında ayarlandığı gibi açılır. [A]
 - **Bize yazın** (v144; velinin isteği, 2026-11-25: "velilerden feedback alabileceğimiz bir alan olsun, veliyle diyaloğa
   girebilelim; Haiku onları işlesin, bize aktarsın"): velinin Ayarlar'ında "Bize yazın" kartı (okunmamış cevap varsa "Yeni
   cevap var"), yazışma sayfası; her velinin tek yazışması. Saatlik görev velinin mesajını sınıflar (öneri, sorun, soru,

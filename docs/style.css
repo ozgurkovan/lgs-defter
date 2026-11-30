@@ -862,3 +862,8 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .fb-sort { gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .fb-sort select { flex: 1; min-width: 140px; }
 .quota-cap { margin: 0; }
+.quota-later { border-top: 2px solid var(--rule); padding: 10px 0 4px; }
+.quota-later > summary { cursor: pointer; font-weight: 600; }
+.quota-later > .note { margin: 8px 0 0; }
+/* Günlük plandaki aç/kapa satırları: onay kutusu yazının yanında, küçük (önceden satır genişliğinde çiziliyordu). */
+label.row > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--accent); }
