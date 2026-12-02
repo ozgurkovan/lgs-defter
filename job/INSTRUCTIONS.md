@@ -688,6 +688,10 @@ from another side, not the same question with new names. Give them the same `boo
 
 Skip the mistakes of a book whose `exam_date` is past.
 
+A test can be postponed: when a book's `exam_date` is empty or in the future again, give back the
+mistakes paused for it (`items?track=eq.mistake&state=eq.paused&note=eq.Kitap sınavı geçti&question_id=in.(...)`
+for that book's questions: patch `{"state":"active","note":null}`).
+
 Every run, also pause the mistakes of books whose exam is over, so that they stop coming:
 - find such books with `books?exam_date=lt.<today>&select=id`;
 - find their questions with `questions?book_id=in.(...)&select=id`;

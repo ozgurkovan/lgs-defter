@@ -877,3 +877,6 @@ label.row > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; f
 .fb-invite-new { gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--rule); }
 .fb-books h2 { margin: 0; }
 .fb-book-qs { padding: 6px 0; }
+/* Ana sayfadaki kitap bölümü: birden çok kitapta açılır liste */
+.book-tail select { width: 100%; }
+.book-body { min-width: 0; }

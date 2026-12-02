@@ -189,6 +189,13 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   (`exam_question_kin`); biri için yazılan hata tekrarı soruları öbürlerine de gelir (`exam_kin`, uygulama okur) ve
   `mistake_variant_needs` onlar için yeniden soru istemez. Katalogda olmayan denemede eskisi gibi. Bekletme bozulmaz.
   [O] `test-exam-catalog.sql`; ekranda iki çocukla [E]
+- **Kitap seçimi ve sınavı geçmiş kitap** (v147; velinin isteği, 2026-12-02: "ilk kitap soruları yok olmuş… sınavı
+  ertelenmiş, girmek istediğinde bulamadı… yüklenmiş kitapları dropdown ile seçsek, en son yüklenmiş kitap seçili
+  gelse"): çocuğun ana sayfasında, konu tekrarının altındaki kitap bölümünde birden çok kitap varsa açılır liste; en son
+  yüklenen (son gönderim zamanına göre) seçili gelir, seçim oturum boyunca hatırlanır. Sınavı geçmiş kitap listeden
+  kalkmaz: "Sınavı geçti (tarih)" yazar, kalan soruları günde 10'ar çözülebilir, "Çözdüğün N sorunun M tanesi doğru"
+  görünür. Tek kitapta liste yok, eskisi gibi. Veli sınav tarihini raporun kitap bölümünden değiştirir. [A] birim
+  testinde sıra (bookOrder); gerçek kitaplarla [E]
 - **Kitap kataloğu ve iki adımlı kitap okuma** (v146; velinin isteği, 2026-11-30: "kitapları ve sorularını tutmalıyız,
   verify ettik mi aynı soruları sorarız"; "Haiku bunları text yapsa sonra Sonnet okusa"; "Haiku ile olmaz bu iş"): saatlik
   görev (küçük model) kitap sayfalarını yalnızca yazıya döker ve gönderimi kitap görevine bırakır (`route = 'kitap'`);

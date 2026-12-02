@@ -1077,32 +1077,44 @@ function similarPick(src, pool, seen, n = 3) {
 
 // ---------------------------------------------------------------- öğrenci: bugün
 
-/* Okuduğu kitabın soruları (ilkokul, source 'okuma'): sınav tarihine kadar her gün, sınavdan sonra hiç. Günlük sayı
-   kalan soruyu sınava kalan güne böler, en az 10 (sınav tarihi yoksa 10). Sorular kitabın sayfa sırasıyla gelir
-   (görev sayfa sırasıyla yazar). Kitap soruları günlük plandaki ders sayılarına girmez; yanlışlar hata tekrarına girer. */
+/* Okuduğu kitabın soruları (ilkokul, source 'okuma'): sınav tarihine kadar her gün. Günlük sayı kalan soruyu sınava
+   kalan güne böler, en az 10 (sınav tarihi yoksa ya da geçtiyse 10). Sorular hikâye sırasıyla gelir. Kitap soruları
+   günlük plandaki ders sayılarına girmez; yanlışlar hata tekrarına girer. Sınavı geçmiş kitap da listede kalır
+   (velinin isteği, 2026-12-02: "ilk kitap soruları yok olmuş… yüklenmiş kitapları dropdown ile seçsek, en son yüklenmiş
+   kitap seçili gelse"): kalan soruları çözülebilir, sonucu görünür. Liste en son yüklenenden eskiye sıralıdır. */
 async function loadBookWork() {
   const today = localDate();
-  const books = (await q(sb.from('books').select('id, title, exam_date').eq('student_id', sid())))
-    .filter((b) => !b.exam_date || b.exam_date >= today);
+  const books = await q(sb.from('books').select('id, title, exam_date, created_at').eq('student_id', sid()));
   if (!books.length) return [];
-  const [qs, done] = await Promise.all([
+  const [qs, done, subs] = await Promise.all([
     q(sb.from('questions').select('id, book_id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, created_at')
       .in('book_id', books.map((b) => b.id)).eq('active', true).is('variant_of', null).order('created_at')),
-    q(sb.from('reviews').select('question_id, answered_at').eq('student_id', sid()).eq('track', 'book')),
+    q(sb.from('reviews').select('question_id, answered_at, correct').eq('student_id', sid()).eq('track', 'book').eq('voided', false)),
+    q(sb.from('submissions').select('book_id, submitted_at').eq('student_id', sid()).eq('kind', 'okuma').not('submitted_at', 'is', null)),
   ]);
   const answered = new Set(done.map((r) => r.question_id));
+  const rightIds = new Set(done.filter((r) => r.correct).map((r) => r.question_id));
   const answeredToday = new Set(done.filter((r) => localDate(new Date(r.answered_at)) === today).map((r) => r.question_id));
-  return books.map((b) => {
+  return bookOrder(books, subs).map((b) => {
     const mine = qs.filter((x) => x.book_id === b.id);
     const open = mine.filter((x) => !answered.has(x.id));
     const doneToday = mine.filter((x) => answeredToday.has(x.id)).length;
-    const examIn = b.exam_date ? daysBetween(today, b.exam_date) : null;
+    const past = !!b.exam_date && b.exam_date < today;
+    const examIn = b.exam_date && !past ? daysBetween(today, b.exam_date) : null;
     const perDay = examIn == null ? 10 : Math.max(10, Math.ceil((open.length + doneToday) / Math.max(1, examIn)));
     const entries = open.slice(0, Math.max(0, perDay - doneToday)).map((question) => ({
       item: { id: null, track: 'book', topic_id: question.topic_id, topics: { subject: 'turkce', name: b.title, sort: 0 } }, question,
     }));
-    return { book: b, total: mine.length, open: open.length, examIn, entries };
+    return { book: b, total: mine.length, open: open.length, examIn, past, entries,
+      solved: mine.length - open.length, right: mine.filter((x) => rightIds.has(x.id)).length };
   });
+}
+// Kitaplar en son yüklenenden eskiye: kitabın son gönderim zamanı, hiç gönderimi yoksa eklendiği an.
+function bookOrder(books, subs) {
+  const last = new Map();
+  for (const s of subs || []) if (s.book_id && (!last.has(s.book_id) || s.submitted_at > last.get(s.book_id))) last.set(s.book_id, s.submitted_at);
+  const at = (b) => last.get(b.id) || b.created_at || '';
+  return [...books].sort((x, y) => (at(x) < at(y) ? 1 : at(x) > at(y) ? -1 : 0));
 }
 
 async function viewHome() {
@@ -1192,15 +1204,30 @@ async function viewHome() {
     h('p', { class: 'small muted' }, `Günlük hedef ${dailyTarget} soru, bugün ${planCount.length}. Tekrarlardan sonra hedefi tamamlamak için; en zayıf konularından başlıyor.`),
     h('button', { class: dueNow ? 'block' : 'primary block', onclick: () => runSession('extra', extra) }, 'Ek çalışmaya başla')) : null;
   // Okuduğu kitapların soruları konu tekrarı kartının altında (ana sayfaya yeni kart eklenmez).
-  const bookTails = bookWork.map((w) => h('div', { class: 'subtask stack', style: 'gap: 8px' },
-    h('div', { class: 'spread' }, h('b', {}, `📚 ${w.book.title}`),
-      w.examIn != null ? h('span', { class: 'small muted' }, w.examIn === 0 ? 'Sınav bugün' : w.examIn === 1 ? 'Sınav yarın' : `Sınava ${w.examIn} gün`) : null),
+  // Birden çok kitap varsa açılır listeden seçilir; en son yüklenen seçili gelir (velinin isteği, 2026-12-02). Sınavı
+  // geçmiş kitap da listede durur. Çocuğun bu oturumdaki seçimi hatırlanır (state.bookPick).
+  const bookBody = (w) => [
+    h('div', { class: 'spread' }, bookWork.length > 1 ? null : h('b', {}, `📚 ${w.book.title}`),
+      w.examIn != null ? h('span', { class: 'small muted' }, w.examIn === 0 ? 'Sınav bugün' : w.examIn === 1 ? 'Sınav yarın' : `Sınava ${w.examIn} gün`)
+        : w.past ? h('span', { class: 'small muted' }, `Sınavı geçti (${fmtDate(w.book.exam_date)})`) : null),
+    w.solved ? h('p', { class: 'small muted' }, `Çözdüğün ${w.solved} sorunun ${w.right} tanesi doğru.`) : null,
     !w.total ? h('p', { class: 'small muted' }, 'Sayfaların geldi; sorular hazırlanıyor.')
       : w.entries.length
         ? [h('p', { class: 'small muted' }, `Bugün ${w.entries.length} soru · bu kitapta ${w.open} soru kaldı`),
            h('button', { class: 'block', onclick: () => runSession('book', { entries: w.entries, seconds: 0 }) }, 'Kitap sorularına başla')]
-        : h('p', { class: 'small muted' }, w.capped ? 'Kitap soruları yarın devam edecek.' : w.open ? `Bugünkü kitap soruları tamam ✓ (${w.open} soru kaldı)` : 'Bu kitabın bütün sorularını çözdün 🎉')));
-  const topicTail = [extraTail, ...bookTails].filter(Boolean);
+        : h('p', { class: 'small muted' }, w.capped ? 'Kitap soruları yarın devam edecek.' : w.open ? `Bugünkü kitap soruları tamam ✓ (${w.open} soru kaldı)` : 'Bu kitabın bütün sorularını çözdün 🎉')];
+  let bookTail = null;
+  if (bookWork.length) {
+    const body = h('div', { class: 'stack book-body', style: 'gap: 8px' });
+    const pick = (id) => { const w = bookWork.find((x) => x.book.id === id) || bookWork[0]; state.bookPick = w.book.id; fill(body, bookBody(w)); };
+    const sel = bookWork.length > 1 ? h('select', { id: 'book-pick', 'aria-label': 'Kitap seç' },
+      bookWork.map((w) => h('option', { value: w.book.id }, `📚 ${w.book.title}`))) : null;
+    const first = bookWork.find((x) => x.book.id === state.bookPick) || bookWork[0];
+    if (sel) { sel.value = first.book.id; sel.addEventListener('change', () => pick(sel.value)); }
+    pick(first.book.id);
+    bookTail = h('div', { class: 'subtask stack book-tail', style: 'gap: 8px' }, sel, body);
+  }
+  const topicTail = [extraTail, bookTail].filter(Boolean);
 
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
@@ -2300,7 +2327,7 @@ async function viewUpload(kind) {
   const bookNew = h('div', { class: 'stack', hidden: bookSel.value !== '__new' },
     h('label', { class: 'field' }, 'Kitabın adı', bookTitle),
     h('label', { class: 'field' }, 'Kitap sınavı ne zaman? (biliyorsan)', bookExam),
-    h('p', { class: 'small muted' }, 'Sorular sınava kadar her gün gelir; sınavdan sonra bu kitaptan soru gelmez.'));
+    h('p', { class: 'small muted' }, 'Sorular sınava kadar her gün gelir. Sınav ertelenirse velin tarihi değiştirebilir.'));
   bookSel.addEventListener('change', () => { bookNew.hidden = bookSel.value !== '__new'; refresh(); });
   bookTitle.addEventListener('input', () => refresh());
   state.readBook = null;
@@ -4236,7 +4263,7 @@ function wordBox() {
 }
 
 /* Okuduğu kitaplar (veli ve Türkçe öğretmeni): yüklediği sayfa, hazır soru, çözdüğü ve doğru oranı. Veli sınav
-   tarihini buradan değiştirir; sınav geçince o kitaptan soru gelmez. Hiç kitap yoksa görünmez. */
+   tarihini buradan değiştirir; sınav geçince kitap çocuğun listesinde kalır (v147). Hiç kitap yoksa görünmez. */
 function booksBox() {
   const box = h('section', { class: 'card stack', style: 'gap: 8px', hidden: true });
   box.ready = (async () => {
@@ -4253,7 +4280,7 @@ function booksBox() {
     const parent = state.profile.role === 'parent';
     fill(box,
       h('h2', {}, 'Okuduğu kitaplar'),
-      h('p', { class: 'small muted' }, 'Kitaptan sorular sınav tarihine kadar her gün gelir; sınavdan sonra o kitaptan soru gelmez.'),
+      h('p', { class: 'small muted' }, 'Kitaptan sorular sınav tarihine kadar her gün gelir. Sınav ertelenirse tarihi buradan değiştirin. Sınav geçince kitap çocuğun listesinde kalır; kalan sorularını isterse çözer.'),
       books.map((b) => {
         const total = qs.filter((x) => x.book_id === b.id).length;
         const mine = revs.filter((r) => bookOfQ.get(r.question_id) === b.id);
