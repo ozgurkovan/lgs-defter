@@ -37,21 +37,22 @@ hopes they do well in private-school scholarship exams (bursluluk sınavları). 
 This file is used by three scheduled tasks. Your task prompt names your role; if it names none, you
 are ROUTINE.
 
-- BOOK: runs every hour on a strong model and does ONLY the books children read (velinin kararı,
-  2026-11-30, after a book's questions written by the small model turned out fragmentary: "Haiku ile
-  olmaz bu iş"). Book work is split in two to keep it cheap ("Haiku bunları text yapsa, sonra Sonnet
-  okusa"; tried and dropped, see 1f): the ROUTINE task only hands the upload over (`route = kitap`);
-  the BOOK task reads the pages and does everything. The saving comes from the book catalog: a book is
-  read once. In this
-  order: section 0 (log the run, with "kitap: " at the start of the summary), section 1f for the
-  uploads handed over, section 1f-2, section 5. Nothing else.
+- BOOK: runs every hour on a strong model and does ONLY two kinds of upload: the books children read
+  (`okuma`; velinin kararı, 2026-11-30, after a book's questions written by the small model turned
+  out fragmentary: "Haiku ile olmaz bu iş") and the single questions children photograph (`soru`;
+  velinin kararı, 2026-12-05, after an audit of all 63 uploaded questions: the answers were right, but
+  one child was shown a question that was not on her photo, four photos were never processed and three
+  explanations taught something wrong). The saving on books comes from the book catalog: a book is
+  read once. In this order: section 0 (log the run, with "kitap: " at the start of the summary),
+  section 1e for the `soru` uploads in the queue, section 1f for the `okuma` uploads, section 1f-2,
+  section 5. Nothing else.
 
 - ROUTINE: the hourly task, a small and cheap model. It does everything in this file EXCEPT writing
   new questions: it skips section 1c and section 2 and never writes a pool question or a mistake
-  question, even if the run has time left. The two questions for a liked question (1e) are still
-  yours. A book a child read (`okuma`) you only hand over to the BOOK task (1f) without opening its
-  photos; you never write a book question and you skip 1f-2. It tries every other upload first, new
-  denemes included, and
+  question, even if the run has time left. It never opens a book a child read (`okuma`) or a
+  question a child photographed (`soru`): those rows stay exactly as they are, `submitted`, for the
+  BOOK task, also when they are in `ids`; it skips sections 1e, 1f and 1f-2. It tries every other
+  upload first, new denemes included, and
   hands a deneme up to the WRITER only when it cannot finish it reliably (velinin kararı, 2026-11-25:
   "Haiku yapamayınca Opus'a bıraksa, Opus yapsa"; see "ROUTINE and denemes" in section 1).
 - WRITER: runs three times a day on a strong model until 2026-12-31 (velinin kararı, 2026-11-25:
@@ -68,6 +69,17 @@ are ROUTINE.
   Limits per run, never exceeded: at most 1 deneme, and at most 40 new questions in total (1c first,
   nearest `due_date` first; what is left of the 40 goes to section 2). These limits replace the larger
   numbers written in 1c and section 2. Later runs continue where you stopped.
+
+## Who wrote it (velinin isteği, 2026-12-05: "soruları hangi modelin ürettiğini de db'de tutalım")
+
+Every row you insert into `questions` carries two more fields, and every row you insert into
+`book_catalog_questions` carries the first:
+- `model`: your exact model id, as your own environment states it (for example `claude-opus-5-5`,
+  `claude-sonnet-5-5`, `claude-haiku-5-5`). Copy it; never guess. If your environment does not tell you
+  your model id, leave the field out.
+- `written_by`: your role in lowercase: `routine`, `writer` or `book`.
+This applies to every kind of question: pool, mistake, uploaded (`ogrenci`), book. Never change these
+fields on a row someone else wrote, and never fill them in for old rows.
 
 ## Content rules for everything you write (velinin isteği, 2026-11-16)
 
@@ -384,7 +396,10 @@ Türkçe 120 s, İnkılap 75 s, Din 60 s, İngilizce 75 s (sözel: 50 questions 
 Matematik 150 s, Fen 90 s (sayısal: 40 questions / 80 min). Write questions that a well-prepared
 student can solve within that time; LGS questions are long to read, not long to compute.
 
-### 1e. Questions a student sends (`kind = soru`, has `student_id`)
+### 1e. Questions a student sends (`kind = soru`, has `student_id`) (BOOK)
+
+Which ones: the `soru` uploads among the `ids` of `post rpc/upload_queue '{}'` (section 1), in that
+order. A free-plan upload that is not in `ids` waits for another day: do not touch it.
 
 From the app's "Yükle → Soru ekle", a student photographs single questions from her school tests or books:
 `photo_role = yapamadim` (she could not solve it) or `begendim` (she liked it). These are the family's own
@@ -433,9 +448,28 @@ For every photo (usually one question each):
    `source_note='Beğendiği konudan soru'`. They join the pool and reach her in topic reviews and
    extra practice. The uploaded question itself (`source='ogrenci'`) is for her alone; what the pool
    gains from an upload is the original questions written from its brief.
-6. Patch the submission `done` with a short, warm Turkish `result_note` to her, for example "2 soru
-   eklendi. Çözümleri 'Gönderdiğin sorular'da; takıldığın konu yarın hata tekrarında." Never say
-   "benzeri" here (see "Words shown to families").
+6. Before you close the upload, check your own work (velinin kararı, 2026-12-05; each of these went
+   wrong in the audit):
+   - Every photo is accounted for. List the photos of the upload in `sort` order and write next to
+     each either the id of the `questions` row made from it or the reason it was skipped. Compare
+     with `questions?submission_id=eq.<id>&select=id,stem,source_note`. A photo with neither a row
+     nor a reason means the upload is not finished: go back and do it. One photo may hold more than
+     one question; then each question is its own row.
+   - Every row is the question on its photo. Open the photo again and read your `stem` and `choices`
+     against it: same question, same numbers, same names, same number of choices. A row whose text
+     is not on the photo must not be saved; if you already saved it, fix that row (stem, choices,
+     answer, solution, topic) from the photo. Never fill a gap with a question from memory or from
+     another upload.
+   - Every solution is true line by line. Redo each calculation you wrote, digit by digit (carrying
+     and borrowing included): the steps as written must give the answer, not only the last line.
+     Every reason you give must agree with the numbers in the question. State a rule (grammar,
+     science, math) only if you are sure it is a real rule.
+   - A printed question that is itself faulty (a misprint, two defensible choices, none) is told to
+     the child plainly: "Bu soruda bir baskı hatası var gibi; şu yüzden..." Do not invent a rule to
+     make the printed key look right, and set `verified=false` on that row.
+7. Patch the submission `done` with a short, warm Turkish `result_note` to her, for example "2 soru
+   eklendi. Çözümleri 'Gönderdiğin sorular'da; takıldığın konu yarın hata tekrarında." Say which
+   photos you had to skip and why. Never say "benzeri" here (see "Words shown to families").
 
 ### 1f. A book a child read (`kind = okuma`, has `student_id` and `book_id`)
 
@@ -452,26 +486,25 @@ public, and do not copy long passages into questions. The text of a book is neve
 database: not in `questions`, not in `book_catalog`, not in a note. Only our own questions and our own
 outline are stored.
 
-**Hand-over (ROUTINE).** You do not open a book's photos. For each `okuma` upload in `ids`:
-`patch "submissions?id=eq.<id>" '{"route": "kitap"}'` and nothing else (the status stays `submitted`, no
-`result_note`). A row with `route = kitap` does not come back in `ids`; the BOOK task takes it from
-there. (An earlier design had the small model copy the pages into text first; tried on 2026-12-01, the
-copy contained invented lines and the BOOK task had to read the photos anyway, so the step was dropped.)
+The ROUTINE task never opens a book. (Earlier designs had the small model copy the pages into text
+first, or mark the upload with `route = kitap`; the copy contained invented lines when tried on
+2026-12-01, so the BOOK task now takes book uploads directly. Old rows with `route = kitap` are
+handled like any other.)
 
 A book sent through the wrong door: children sometimes send the pages of a book they read with "Soru
-ekle" (`kind = soru`, photos marked `yapamadim`). If a `soru` upload is plainly a book (a cover, then
-consecutive pages of a story, no exercise questions), do not solve it as questions. Turn it into a
-book upload: `post books` with `student_id`, `title` (as printed on the cover) and `created_by` = the
-student; `patch` the submission with `kind: "okuma"`, `book_id` and `route: "kitap"`; `patch` its
-`submission_photos` with `photo_role: "kitap_sayfa"`. Only for grades 1–4. When in doubt, leave it as
-it is and process it as questions.
+ekle" (`kind = soru`, photos marked `yapamadim`). When you open a `soru` upload in 1e and it is
+plainly a book (a cover, then consecutive pages of a story, no exercise questions), do not solve it
+as questions. Turn it into a book upload: `post books` with `student_id`, `title` (as printed on the
+cover) and `created_by` = the student; `patch` the submission with `kind: "okuma"` and `book_id`;
+`patch` its `submission_photos` with `photo_role: "kitap_sayfa"`; then handle it here as a book. Only
+for grades 1–4. When in doubt, leave it as it is and process it as questions.
 
-**The rest (BOOK).** Find the uploads handed over:
+**Books (BOOK).** Find the book uploads waiting:
 ```
-node tools/sb.mjs get "submissions?status=eq.submitted&kind=eq.okuma&route=eq.kitap&select=*,submission_photos(*),profiles!submissions_student_id_fkey(display_name,grade)&order=submitted_at"
+node tools/sb.mjs get "submissions?status=eq.submitted&kind=eq.okuma&select=*,submission_photos(*),profiles!submissions_student_id_fkey(display_name,grade)&order=submitted_at"
 node tools/sb.mjs get "books?exam_date=gte.<today>&exam_date=lte.<tomorrow>&select=id"
 ```
-If both are empty, log "kitap: bekleyen iş yok." and stop. Uploads of the same book waiting together
+If both are empty and 1e had nothing either, log "kitap: bekleyen iş yok." and stop. Uploads of the same book waiting together
 are one piece of work: handle them together, in the order they were sent. For each book, patch its
 uploads `processing`, download the photos to `.work/kitap/<book_id>/` and read them in `sort` order,
 noting the printed page numbers. Read the cover and the first pages first and look the book up in the

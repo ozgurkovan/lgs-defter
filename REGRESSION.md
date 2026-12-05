@@ -189,6 +189,20 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   (`exam_question_kin`); biri için yazılan hata tekrarı soruları öbürlerine de gelir (`exam_kin`, uygulama okur) ve
   `mistake_variant_needs` onlar için yeniden soru istemez. Katalogda olmayan denemede eskisi gibi. Bekletme bozulmaz.
   [O] `test-exam-catalog.sql`; ekranda iki çocukla [E]
+- **Soruyu yazan model** (velinin isteği, 2026-12-05: "soruları hangi modelin ürettiğini de db'de tutalım"):
+  `questions.model` (model kimliği), `questions.written_by` (routine | writer | book | manual) ve
+  `book_catalog_questions.model`; görev yazdığı her soruya koyar, katalogdan çocuğa verilen soru modelini taşır.
+  Modele göre özet: `question_model_stats` (soru, kapatılan, 👍, 👎, ortalama yıldız, hatalı çıkan). Eski sorular
+  "bilinmiyor". [O] kitap kataloğu testi; görevin alanı doldurması [E]
+- **Soru fotoğrafları güçlü modelde** (velinin kararı, 2026-12-05; 63 yüklenen sorunun denetiminden sonra: cevaplar
+  doğruydu ama bir çocuğa fotoğrafında olmayan soru gösterilmiş, dört fotoğraf işlenmemiş, üç açıklama yanlış
+  öğretiyordu): saatlik görev `soru` ve `okuma` yüklemelerini açmaz; kitap ve soru fotoğrafları görevi (saat başı)
+  işler. Kapatmadan önce kendi denetimi: her fotoğrafın karşılığı var, kaydedilen soru fotoğraftaki soru, çözümdeki
+  her işlem yeniden yapılmış, hatalı basılmış soru çocuğa öyle söylenmiş. [E]
+- **ABD 5, 6 ve 8. sınıf konuları** (velinin isteği, 2026-12-05): Pennsylvania standartlarından 97, 104 ve 104 konu
+  (`supabase/topics-us-pa-g5/6/8.json`); soru olarak sorulabilen her standardın konusu var (velinin isteği: "konular
+  başlıklara sığmayıp dışarıda kaldığında yine de sorulacak değil mi"), yalnızca konuşma, dinleme, sesli okuma gibi
+  çoktan seçmeliyle ölçülemeyenler dışarıda. Soruları henüz yok.
 - **Soru sayacı onaya kadar işler** (v149; velinin gözlemi, 2026-12-05: "cevaba bastıklarında sayaç duruyor, ama diğer
   seçeneğe geçtiklerinde işlemeye devam ediyor"): şık seçilince sayaç artık durmaz, cevap onaylanana kadar işler;
   onaylanınca kaydedilen sürede durur. Kaydedilen süre değişmedi: soruyu açtığı andan son şıkkı seçtiği ana kadar (emin
