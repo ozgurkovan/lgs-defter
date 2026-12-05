@@ -1438,6 +1438,8 @@ function showQuestion() {
     clearInterval(timerId);
     notTaughtBtn.disabled = true;
     try {
+      // Uzun soruda "Cevabı gönder" ekranın altında kalırsa çocuk aramasın: görünene kadar kendiliğinden kayar.
+      confirmRow.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       await q(sb.from('topic_status').upsert({ student_id: sid(), topic_id: item.topic_id, status: 'not_taught', updated_at: new Date().toISOString() }));
       await q(sb.from('items').update({ state: 'paused' }).eq('student_id', sid()).eq('topic_id', item.topic_id).neq('state', 'done'));
     } catch (e) { notTaughtBtn.disabled = false; return toast('Kaydedilemedi, tekrar dene.'); }

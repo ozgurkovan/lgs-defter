@@ -703,7 +703,8 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .step-fig { margin-top: 6px; }
 .step-svg { display: block; width: 100%; max-width: 360px; height: auto; }
 .step-table { border-collapse: collapse; font-size: 0.9rem; }
-.step-table th, .step-table td { border: 1px solid var(--rule); padding: 4px 8px; text-align: center; }
+.step-table { max-width: 100%; }
+.step-table th, .step-table td { border: 1px solid var(--rule); padding: 4px 8px; text-align: center; white-space: normal; overflow-wrap: anywhere; }
 .step-table th { background: #EEF4FF; }
 .step-mark { margin: 0; padding: 8px 10px; border-radius: 8px; background: #FFFBEA; line-height: 1.6; }
 .step-icons { display: flex; flex-direction: column; gap: 8px; }

@@ -731,7 +731,12 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   `icons` (bir nesnenin sıraları: sayma, gruplama, soluk görünen "gidenler"). Ön bilgi sorusunu bilemeyen çocuğa çıkan
   temel anlatımın ("Sorun değil, buradan başlayalım") altında da şekil görünür (`pre[].fig`). Yazım kuralı (1-4. sınıf):
   matematikte en az 4 kartta çizim ve her ön bilgi anlatımında şekil, öbür derslerde en az 3 şekilli kart, aynı şekil
-  iki kez kullanılmaz; biçim denetçisi bunları da arar. [O] `tools/test-steps.mjs` (pie, icons),
+  iki kez kullanılmaz; biçim denetçisi bunları da arar. Şekil tablosu (`table`) telefonda kartın dışına taşmaz: uzun
+  hücre alt satıra geçer (v152; sitenin genel tablo kuralı hücreyi tek satırda tutuyordu, 120 yeni anlatımın 13
+  tablosu taşıyordu). Soru ekranı telefonda (480 pikselden dar) sıkışıktır: üst satır, soru kartı, şıklar ve "ne
+  kadar eminsin" düğmeleri daha az yer tutar, konu adı tek satırda kısalır; şık seçilince "Cevabı gönder" ekranın
+  altında kalıyorsa sayfa kendiliğinden ona kayar (v152; velinin isteği: "scroll yapmadan cevaplayabilseler süper
+  olur"). Hiçbir düğme kalkmadı; şık ve gönder düğmesi 46 pikselden kısa olmaz. [O] `tools/test-steps.mjs` (pie, icons),
   `tools/test-lesson.mjs` (temizleme, doğruluk,
   karıştırma, biçim denetçisi `tools/lesson-check.mjs`), `supabase/test-topic-lessons.sql` (yetkiler); [A] ekran testi
   (sayfada verilen örnek anlatımla bütün akış; anlatımı olan konuda "Anlatımı aç"); [E] gerçek bir anlatımı telefonda

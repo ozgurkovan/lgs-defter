@@ -13,7 +13,7 @@ export function figCut(fig) {
   const html = stepFigure(fig, true), out = [];
   if (!html) return ['şekil çizilemiyor'];
   const walk = (v, k) => {
-    if (typeof v === 'string') { if (k !== 'type' && k !== 'alt' && v.trim() && !html.includes(esc(v))) out.push(v); }
+    if (typeof v === 'string') { if (k !== 'type' && k !== 'alt' && k !== 'kind' && v.trim() && !html.includes(esc(v))) out.push(v); }
     else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
     else if (v && typeof v === 'object') for (const [kk, x] of Object.entries(v)) walk(x, kk);
   };

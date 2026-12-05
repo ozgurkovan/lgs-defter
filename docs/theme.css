@@ -113,3 +113,25 @@ nav.tabs svg { stroke-width: 2.2; }
 .brand-title .brand { font-size: 2.6rem; gap: 12px; }
 .brand-title .brand svg { width: 56px; height: 56px; }
 .boot img { border-radius: 16px; }
+
+/* Soru ekranı telefonda sıkışık: şıkkı seçip "Cevabı gönder"e basmak için aşağı kaydırmak gerekmesin (velinin isteği, 2026-12-05).
+   Boşluklar ve düğme yükseklikleri küçülür; dokunma alanları 44 pikselin altına inmez (ipucu düğmesi dışında). */
+@media (max-width: 480px) {
+  main:has(> .qhead) { gap: 8px; padding-top: 4px; }
+  .qhead { padding-block: 2px; gap: 4px; }
+  .qhead button.ghost { min-height: 38px; padding-block: 6px; }
+  .qhead .progress { height: 6px; }
+  .qhead ~ .card { padding: 12px 14px; gap: 6px; }
+  .qhead ~ .card > .spread { align-items: flex-start; }
+  .qhead ~ .card > .spread > .row { gap: 4px 8px; min-width: 0; }
+  .qhead ~ .card > .spread > .row > .small.muted { flex: 1 1 6ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qhead ~ .card > .stem { line-height: 1.45; }
+  .qhead ~ .card > button.ghost.small { min-height: 34px; padding-block: 4px; }
+  .qhead ~ .choices { gap: 6px; }
+  .qhead ~ .choices .choice { padding: 6px 12px; min-height: 46px; gap: 10px; border-bottom-width: 3px; line-height: 1.35; }
+  .qhead ~ .choices .choice b { width: 28px; height: 28px; }
+  .qhead ~ .choices .choice.help { margin-top: 0; }
+  .qhead ~ .stack { gap: 6px; }
+  .qhead ~ .stack .conf { min-height: 52px; padding-block: 5px; }
+  .qhead ~ .stack button.primary.block { min-height: 46px; padding-block: 10px; }
+}

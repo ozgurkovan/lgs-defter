@@ -519,6 +519,16 @@
         preOk && preGo && choiceOk && sortOk && orderOk && numOk && endOk && seen.done,
         [!preOk && 'ön bilgi', !preGo && 'temele yönlendirme', !choiceOk && 'şık', !sortOk && 'kutulara ayırma ya da şekil', !orderOk && 'sıralama', !numOk && 'sayı', !endOk && `bitiş (${JSON.stringify(seen.prog)})`, !seen.done && 'bitiş düğmesi'].filter(Boolean).join('; '));
     }
+    // Şekil tablosu dar ekranda kartın dışına taşmaz: uzun hücre alt satıra geçer (v152).
+    if (typeof stepFigure === 'function') {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:absolute;left:-9999px;top:0;width:280px';
+      wrap.innerHTML = `<div class="step-fig">${stepFigure({ type: 'table', head: ['Neye göre?', '1. grup', '2. grup'], rows: [['Rengine göre', 'kırmızı top, kırmızı kalem', 'mavi top, mavi kalem']] }, true)}</div>`;
+      document.body.appendChild(wrap);
+      const fig = wrap.firstChild, wide = fig.scrollWidth, room = fig.clientWidth;
+      wrap.remove();
+      check('Şekil tablosu dar ekranda kartın dışına taşmaz', wide <= room + 1, `tablo ${wide}, kart ${room}`);
+    }
     // Konu anlatımının iki yolu (velinin isteği, 2026-12-05: "iyi öğrenciye daha az detaylı, kötü öğrenciye detaylı"):
     // iyi giden çocuk yalnızca ana kartları görür; o derste zayıf giden baştan bütün kartları; kısa yoldaki çocuk ara
     // sorularda ikinci yanlışında ya da "Daha ayrıntılı anlat" deyince ayrıntı kartlarını da görür. Her rolde.
@@ -1175,8 +1185,11 @@
     // Supabase bir istekte en çok 1000 satır verir; q() kalan sayfaları da okur (2026-11-09). Soru havuzu 1000'den büyük:
     // okunan satır sayısı veritabanının saydığıyla aynı olmalı, hiçbir satır iki kez gelmemeli. Salt okunur.
     {
-      const { count } = await sb.from('questions').select('id', { count: 'exact', head: true });
-      const rows = await q(sb.from('questions').select('id'));
+      // Havuzun tamamı değil, bir sınıfın soruları okunur (2026-12-05: havuz 40 bini geçince tamamını saymak zaman
+      // aşımına düşüyor, okumak dakikalar sürüyordu; uygulama da havuzun tamamını hiç okumaz).
+      const part = () => sb.from('questions').select('id', { count: 'exact', head: true }).eq('active', true).gte('topic_id', 'g4.').lt('topic_id', 'g4/');
+      const { count } = await part();
+      const rows = await q(sb.from('questions').select('id').eq('active', true).gte('topic_id', 'g4.').lt('topic_id', 'g4/'));
       check('1000 satırdan büyük okuma eksiksiz gelir', count > 0 && rows.length === count && new Set(rows.map((r) => r.id)).size === count,
         `veritabanı ${count}, okunan ${rows.length}` + (count <= SB_PAGE ? '; havuz 1000 satırdan küçük, sayfalama denenmedi' : ''));
     }
