@@ -189,6 +189,10 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   (`exam_question_kin`); biri için yazılan hata tekrarı soruları öbürlerine de gelir (`exam_kin`, uygulama okur) ve
   `mistake_variant_needs` onlar için yeniden soru istemez. Katalogda olmayan denemede eskisi gibi. Bekletme bozulmaz.
   [O] `test-exam-catalog.sql`; ekranda iki çocukla [E]
+- **Soru sayacı onaya kadar işler** (v149; velinin gözlemi, 2026-12-05: "cevaba bastıklarında sayaç duruyor, ama diğer
+  seçeneğe geçtiklerinde işlemeye devam ediyor"): şık seçilince sayaç artık durmaz, cevap onaylanana kadar işler;
+  onaylanınca kaydedilen sürede durur. Kaydedilen süre değişmedi: soruyu açtığı andan son şıkkı seçtiği ana kadar (emin
+  olma ölçeğini işaretlemek eklenmez). [A]
 - **Beğenide yıldız** (v148; velinin isteği, 2026-12-04: "beğendim de de ne kadar beğendiğini soralım… elini thumbs up'a
   bastı, sonra yıldızlar, 6 yıldıza kadar doldurabilecek"): öğrenci 👍'ye basınca "Ne kadar beğendin?" ve 6 yıldız çıkar;
   dokunduğu yıldıza kadar dolar ve kaydedilir (\`question_votes.stars\`), değiştirebilir, dokunmazsa yalnızca 👍 kalır.

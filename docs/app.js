@@ -1316,12 +1316,14 @@ function showQuestion() {
   // Ders bölümünde kaçıncı soru: "Matematik 3 / 8".
   const sameSubject = ss.entries.filter((en) => en.question.subject === subject);
   const sectionNo = sameSubject.indexOf(entry) + 1, sectionLen = sameSubject.length;
-  // Süre şık seçildiği anda durur; emin olma ölçeğini işaretlemek süreye eklenmez.
-  let selected = null, chosenAt = null, hintUsed = false, confidence = null, timerId;
+  // Kaydedilen süre: soruyu açtığı andan son şıkkı seçtiği ana kadar (emin olma ölçeğini işaretlemek eklenmez). Ekrandaki
+  // sayaç cevabı onaylayana kadar işler: şık seçince durup başka şıkka geçince ileri atlıyordu, çocuk süre durdu sanıyordu
+  // (velinin gözlemi, 2026-12-05). Onaylayınca sayaç kaydedilen sürede durur.
+  let selected = null, chosenAt = null, hintUsed = false, confidence = null, timerId, clockLocked = false;
 
   const timer = h('span', { class: 'timer num' }, '0:00');
   const tick = () => {
-    const sec = Math.round(((chosenAt || Date.now()) - startedAt) / 1000);
+    const sec = Math.round(((clockLocked && chosenAt ? chosenAt : Date.now()) - startedAt) / 1000);
     timer.textContent = `${fmtDuration(sec)} / ${fmtDuration(target)}`;
     timer.classList.toggle('over', sec > target);
   };
@@ -1333,8 +1335,6 @@ function showQuestion() {
     h('button', { class: 'choice', 'aria-pressed': 'false', onclick: () => {
       selected = k;
       chosenAt = Date.now();
-      clearInterval(timerId);
-      tick();
       choiceBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
       confirmRow.hidden = false;
     }, 'data-k': k }, h('b', {}, k), h('span', {}, question.choices[k])));
@@ -1381,6 +1381,7 @@ function showQuestion() {
     answered = true;
     clearInterval(timerId);
     if (help) { selected = null; confidence = null; }
+    else { clockLocked = true; tick(); }
     const duration = Math.round(((help ? Date.now() : chosenAt || Date.now()) - startedAt) / 1000);
     const correct = !help && selected === question.answer;
     const confident = confidence === 100;
