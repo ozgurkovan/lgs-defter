@@ -470,7 +470,7 @@
     {
       const ask = (kind, more) => ({ kind, q: 'Soru?', yes: 'Evet, doğru.', no: 'İpucu.', ...more });
       const L = lessonClean({ topic_id: 'g4.test.konu', summary: 'Özet.',
-        pre: [{ ask: ask('multi', { items: ['taş', 'su', 'sevinç', 'hava'], right: [0, 1, 3] }), brush: 'Temel anlatım.', topic_id: 'g3.test.temel' }],
+        pre: [{ ask: ask('multi', { items: ['taş', 'su', 'sevinç', 'hava'], right: [0, 1, 3] }), brush: 'Temel anlatım.', fig: { type: 'pie', parts: 4, taken: 1, label: '4 dilimden 1 dilim' }, topic_id: 'g3.test.temel' }],
         cards: [
           { text: 'Kart bir.', ask: ask('choice', { choices: { A: 'a', B: 'b', C: 'c', D: 'd' }, answer: 'B' }) },
           { text: 'Kart iki.', fig: { type: 'table', head: ['Hâl', 'Örnek'], rows: [['Katı', 'taş']] }, ask: ask('sort', { buckets: ['Katı', 'Sıvı'], items: [{ t: 'buz', b: 0 }, { t: 'süt', b: 1 }, { t: 'taş', b: 0 }, { t: 'ayran', b: 1 }] }) },
@@ -484,7 +484,7 @@
       const msg = () => box.querySelector('.lesson-msg')?.textContent || '';
       // Ön bilgi: eksik seçim yanlış sayılır; temel anlatılır, "Önce bunu öğrenelim" çıkar.
       btn('taş')?.click(); btn('Kontrol et')?.click();
-      const preOk = !!box.querySelector('.lesson-brush') && box.querySelectorAll('.lesson-chip.right').length === 3 && !!btn('📖 Önce bunu öğrenelim: Temel konu');
+      const preOk = !!box.querySelector('.lesson-brush .step-fig svg') && box.querySelectorAll('.lesson-brush .step-fig svg path').length >= 4 && box.querySelectorAll('.lesson-chip.right').length === 3 && !!btn('📖 Önce bunu öğrenelim: Temel konu');
       btn('📖 Önce')?.click();
       const preGo = seen.pre?.[0] === 'g3.test.temel' && seen.pre?.[1] === 1;
       btn('Devam')?.click();

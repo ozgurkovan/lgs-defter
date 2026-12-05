@@ -169,6 +169,54 @@ function figMark(f) {
   for (const [a, b] of spans) { out += stepEsc(text.slice(at, a), 500) + `<mark>${stepEsc(text.slice(a, b), 80)}</mark>`; at = b; }
   return `<p class="step-mark">${out + stepEsc(text.slice(at), 500)}</p>`;
 }
+// Dilimli daire (pizza, pasta, elma; velinin isteği, 2026-12-05: "pizzayı 4'e bölmüş olsaydık, 1 tanesi çocuğun elinde,
+// giden dilim kesikli çizgiyle görünseydi"): parts eş dilim (1–12); taken tanesi alınmıştır: yerinde kesikli çizgiyle
+// boşluğu kalır, dilimin kendisi dışarı çekilmiş durur; shaded tanesi (alınmayanlardan) boyalıdır, verilmezse kalanların
+// hepsi boyalı. label alttaki yazı, takenLabel alınan dilimlerin yanındaki yazı.
+function figPie(f) {
+  const parts = Math.round(stepNum(f.parts, 1, 12, 4)), taken = Math.round(stepNum(f.taken, 0, parts, 0));
+  const shaded = Math.round(stepNum(f.shaded, 0, parts - taken, parts - taken));
+  const W = 320, cx = 120, cy = 112, R = 74, pull = 30, H = f.label ? 244 : 222;
+  const pt = (a, r, ox = 0, oy = 0) => `${(cx + ox + r * Math.cos(a)).toFixed(1)} ${(cy + oy + r * Math.sin(a)).toFixed(1)}`;
+  const slice = (k, ox, oy) => {
+    if (parts === 1) return `M${pt(0, R, ox, oy)} A${R} ${R} 0 1 1 ${pt(Math.PI, R, ox, oy)} A${R} ${R} 0 1 1 ${pt(0, R, ox, oy)} Z`;
+    const a0 = -Math.PI / 2 + (k * 2 * Math.PI) / parts, a1 = -Math.PI / 2 + ((k + 1) * 2 * Math.PI) / parts;
+    return `M${pt(0, 0, ox, oy)} L${pt(a0, R, ox, oy)} A${R} ${R} 0 ${parts === 2 ? 1 : 0} 1 ${pt(a1, R, ox, oy)} Z`;
+  };
+  let s = '';
+  // Kalan dilimler (alınanlar baştan sayılır: 0..taken-1).
+  for (let k = taken; k < parts; k++) {
+    s += `<path d="${slice(k, 0, 0)}" fill="${k - taken < shaded ? '#F9C74F' : '#fff'}" stroke="#1D2A4D" stroke-width="1.6" stroke-linejoin="round"/>`;
+  }
+  // Alınan dilimler: yerinde kesikli boşluk, kendisi dışarıda.
+  for (let k = 0; k < taken; k++) {
+    const mid = parts === 1 ? 0 : -Math.PI / 2 + ((k + 0.5) * 2 * Math.PI) / parts;
+    const ox = parts === 1 ? 0 : pull * Math.cos(mid) + 20, oy = parts === 1 ? 0 : pull * Math.sin(mid);
+    s += `<path d="${slice(k, 0, 0)}" fill="none" stroke="#8A93A8" stroke-width="1.4" stroke-dasharray="5 4" stroke-linejoin="round"/>`;
+    s += `<path d="${slice(k, ox, oy)}" fill="${STEP_TONES[1]}" fill-opacity=".85" stroke="#1D2A4D" stroke-width="1.6" stroke-linejoin="round"/>`;
+  }
+  if (taken && f.takenLabel != null) s += stepText(236, 20, f.takenLabel, { anchor: 'start', size: 12, max: 14, fill: STEP_TONES[1] });
+  if (f.label != null) s += stepText(160, H - 8, f.label, { size: 13, max: 44 });
+  return stepSvg(W, H, f.alt || 'Dilimlere bölünmüş daire', s);
+}
+// Nesne sıraları (emoji ile; küçük çocuklar için sayma, eksilme, gruplama): rows [{ icon, count, gone, per, label }]
+// (en çok 4 sıra, sırada 20 nesne); gone tanesi sondan soluk ve üstü çizili (yendi, gitti, verildi); per verilirse
+// nesneler o kadarlık gruplar hâlinde aralıklı durur.
+function figIcons(f) {
+  const rows = (Array.isArray(f.rows) ? f.rows : [f]).slice(0, 4).map((r) => {
+    const count = Math.round(stepNum(r?.count, 1, 20, 1));
+    return { icon: [...String(r?.icon ?? '●')].slice(0, 4).join(''), count, gone: Math.round(stepNum(r?.gone, 0, count, 0)),
+      per: Math.round(stepNum(r?.per, 0, 20, 0)), label: r?.label };
+  });
+  if (!rows.length) return '';
+  return `<div class="step-icons" role="img" aria-label="${stepEsc(f.alt || 'Nesneler', 120)}">` + rows.map((r) => {
+    let s = '<div class="step-icons-row"><span class="step-icons-set"><span>';
+    for (let k = 0; k < r.count; k++) {
+      s += `${r.per && k && k % r.per === 0 ? '</span><span>' : ''}<i${k >= r.count - r.gone ? ' class="gone"' : ''}>${stepEsc(r.icon, 8)}</i>`;
+    }
+    return s + '</span></span>' + (r.label != null ? `<b>${stepEsc(r.label, 40)}</b>` : '') + '</div>';
+  }).join('') + '</div>';
+}
 // Adımın şekli (HTML ya da SVG yazısı); bilinmeyen ya da bozuk şekil boş.
 function stepFigure(fig, comma = true) {
   if (!fig || typeof fig !== 'object') return '';
@@ -182,6 +230,8 @@ function stepFigure(fig, comma = true) {
       case 'shape': return figShape(fig);
       case 'table': return figTable(fig);
       case 'mark': return figMark(fig);
+      case 'pie': return figPie(fig);
+      case 'icons': return figIcons(fig);
       default: return '';
     }
   } catch (e) { return ''; }

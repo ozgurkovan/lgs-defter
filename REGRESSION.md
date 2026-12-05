@@ -724,7 +724,15 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   anlat". Yol `lesson_runs.path`'e yazılır. Soru çözerken yanlıştan sonra "Anlamadım" denince, kişiye özel kısa anlatımı yoksa konunun ortak
   anlatımı "📖 Bu konunun anlatımı" altında oturumdan çıkmadan açılır. Açma ve bitirme `lesson_runs`'a yazılır (bilemediği
   ön bilgi sayısı, yanlış deneme sayısı; veli bakarken yazılmaz; yazılamazsa anlatım yine çalışır). Tablo yoksa ya da
-  okunamazsa hiçbir yerde anlatım görünmez, başka hiçbir şey bozulmaz. [O] `tools/test-lesson.mjs` (temizleme, doğruluk,
+  okunamazsa hiçbir yerde anlatım görünmez, başka hiçbir şey bozulmaz. **Resimli anlatım** (v151; velinin isteği,
+  2026-12-05: "biraz daha görsel olsaydı; pizzayı 4'e bölmüş olsaydık, 1 tanesi çocuğun elinde, giden dilim kesikli
+  çizgiyle görünseydi… o yaş grubuna hitap etmeliyiz"): iki yeni şekil kalıbı (`docs/steps.js`): `pie` (eş dilimlere
+  bölünmüş daire; alınan dilimler dışarı çekilmiş ve renkli, yerlerinde kesikli çizgili boşluk; kalan dilimler boyalı) ve
+  `icons` (bir nesnenin sıraları: sayma, gruplama, soluk görünen "gidenler"). Ön bilgi sorusunu bilemeyen çocuğa çıkan
+  temel anlatımın ("Sorun değil, buradan başlayalım") altında da şekil görünür (`pre[].fig`). Yazım kuralı (1-4. sınıf):
+  matematikte en az 4 kartta çizim ve her ön bilgi anlatımında şekil, öbür derslerde en az 3 şekilli kart, aynı şekil
+  iki kez kullanılmaz; biçim denetçisi bunları da arar. [O] `tools/test-steps.mjs` (pie, icons),
+  `tools/test-lesson.mjs` (temizleme, doğruluk,
   karıştırma, biçim denetçisi `tools/lesson-check.mjs`), `supabase/test-topic-lessons.sql` (yetkiler); [A] ekran testi
   (sayfada verilen örnek anlatımla bütün akış; anlatımı olan konuda "Anlatımı aç"); [E] gerçek bir anlatımı telefonda
   baştan sona okumak.

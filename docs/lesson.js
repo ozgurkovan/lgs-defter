@@ -57,7 +57,7 @@ function lessonClean(row) {
   if (!cards.length) return null;
   if (cards.every((c) => c.extra)) cards.forEach((c) => { c.extra = false; }); // hepsi ayrıntı olamaz
   const pre = (Array.isArray(row.pre) ? row.pre : []).slice(0, 4)
-    .map((p) => ({ ask: lessonAsk(p?.ask), brush: lessonStr(p?.brush, 600), topic_id: typeof p?.topic_id === 'string' && p.topic_id !== row.topic_id ? p.topic_id : null }))
+    .map((p) => ({ ask: lessonAsk(p?.ask), brush: lessonStr(p?.brush, 600), fig: p?.fig && typeof p.fig === 'object' ? p.fig : null, topic_id: typeof p?.topic_id === 'string' && p.topic_id !== row.topic_id ? p.topic_id : null }))
     .filter((p) => p.ask && p.brush);
   return { topic_id: row.topic_id || null, summary: lessonStr(row.summary, 240), pre, cards };
 }
@@ -251,7 +251,10 @@ function lessonView(lesson, opts = {}) {
       // Bilemediyse: temel yeniden anlatılır; o temelin anlatımı varsa önce o önerilir.
       const brush = () => {
         const name = st.pre.topic_id ? opts.preLesson?.(st.pre.topic_id) : null;
-        fill(extra, h('div', { class: 'note lesson-brush' }, h('b', {}, 'Sorun değil, buradan başlayalım.'), h('p', {}, st.pre.brush)),
+        // Temelin anlatımında da şekil olabilir (velinin isteği: "biraz daha görsel olsaydı").
+        const figHtml = stepFigure(st.pre.fig, comma), fig = figHtml ? h('div', { class: 'step-fig' }) : null;
+        if (fig) fig.innerHTML = figHtml;
+        fill(extra, h('div', { class: 'note lesson-brush' }, h('b', {}, 'Sorun değil, buradan başlayalım.'), h('p', {}, st.pre.brush), fig),
           name && opts.onPre ? h('button', { class: 'block', onclick: () => opts.onPre(st.pre.topic_id, at + 1) }, `📖 Önce bunu öğrenelim: ${name}`) : null);
       };
       next.hidden = !was;

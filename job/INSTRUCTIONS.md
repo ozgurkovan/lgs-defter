@@ -763,6 +763,12 @@ How to write them:
     (up to 6 columns, 8 rows; good for word meanings, sorting, patterns)
   - `{"type":"mark","text":"Hafta sonu dağın tepesine çıktık.","marks":["tepesine çıktık"]}` (a sentence
     or short passage with the key words highlighted; good for Türkçe and reading questions)
+  - `{"type":"pie","parts":4,"taken":1,"label":"4 dilimden 1 dilim: 1/4","takenLabel":"yenen dilim"}` (a
+    round thing cut into equal slices: pizza, pasta, elma; `parts` 1–12; `taken` slices are pulled out
+    and leave a dashed gap; `shaded` = how many of the remaining slices are coloured, all if left out)
+  - `{"type":"icons","rows":[{"icon":"🍎","count":12,"per":4,"gone":2,"label":"12 elma"}]}` (rows of
+    one emoji to count: up to 4 rows, `count` 1–20; `gone` of them, from the end, faded and crossed
+    out (eaten, given away); `per` puts them in groups of that size; one plain, common emoji as `icon`)
 - Language: Turkish for Turkish topics; American English for US topics (`pa.` topic ids), as everywhere.
 - Write with a JSON file: `node tools/sb.mjs patch "questions?id=eq.<id>" <file.json>` where the file is
   `{"steps": [...]}`. Never change `answer`, `solution` or anything else in this step.

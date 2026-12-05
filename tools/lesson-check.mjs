@@ -4,7 +4,24 @@
 // Yalnızca biçime bakar (sayılar, uzunluklar, türler); içeriğin doğruluğu ayrıca okunarak denetlenir.
 import fs from 'node:fs';
 
-const FIGS = ['numberline', 'fraction', 'bars', 'grid', 'groups', 'shape', 'table', 'mark'];
+// Çizim kodu (docs/steps.js, saf kısım): şekildeki her yazının çizimde kesilmeden çıktığına bakmak için.
+const stepsSrc = fs.readFileSync(new URL('../docs/steps.js', import.meta.url), 'utf8');
+const { stepFigure } = new Function(stepsSrc.slice(stepsSrc.indexOf('/* Adımlar: saf kısım'), stepsSrc.indexOf('/* Adımlar: ekran */')) + '\nreturn { stepFigure };')();
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Şekildeki yazılardan çizimde tam çıkmayanlar (kod uzun yazıyı keser: "50 + 50 = 100" → "50 + 50 = 10").
+export function figCut(fig) {
+  const html = stepFigure(fig, true), out = [];
+  if (!html) return ['şekil çizilemiyor'];
+  const walk = (v, k) => {
+    if (typeof v === 'string') { if (k !== 'type' && k !== 'alt' && v.trim() && !html.includes(esc(v))) out.push(v); }
+    else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
+    else if (v && typeof v === 'object') for (const [kk, x] of Object.entries(v)) walk(x, kk);
+  };
+  if (fig.type !== 'mark') walk(fig, '');
+  return out;
+}
+
+const FIGS = ['numberline', 'fraction', 'bars', 'grid', 'groups', 'shape', 'table', 'mark', 'pie', 'icons'];
 const uniq = (vals) => new Set(vals.map((v) => String(v).trim().toLocaleLowerCase('tr'))).size === vals.length;
 const strs = (arr, lo, hi, max) => Array.isArray(arr) && arr.length >= lo && arr.length <= hi
   && arr.every((v) => typeof v === 'string' && v.trim() && v.length <= max);
@@ -63,6 +80,10 @@ export function lessonErrors(l, topicIds = null) {
     const n = `ön bilgi ${i + 1}`;
     for (const x of askErrors(p?.ask, letters, false)) add(`${n}: ${x}`);
     if (typeof p?.brush !== 'string' || !p.brush.trim() || p.brush.length > 400) add(`${n}: "brush" boş ya da 400 harften uzun`);
+    else if (/^(sorun değil|buradan başlayalım)/i.test(p.brush.trim())) add(`${n}: "brush" uygulamanın başlığını yineliyor ("Sorun değil, buradan başlayalım")`);
+    if (p?.fig != null && (typeof p.fig !== 'object' || !FIGS.includes(p.fig.type))) add(`${n}: şekil türü tanınmıyor`);
+    if (p?.fig && typeof p.fig === 'object' && FIGS.includes(p.fig.type)) for (const x of figCut(p.fig)) add(`${n}: şekildeki yazı çizimde kesiliyor ("${x}")`);
+    if (math && grade <= 4 && p?.fig == null) add(`${n}: matematikte ön bilgi anlatımı şekil ister`);
     if (p?.topic_id != null) {
       if (typeof p.topic_id !== 'string' || p.topic_id === id) add(`${n}: topic_id geçersiz`);
       else if (topicIds && !topicIds.has(p.topic_id)) add(`${n}: topic_id konu listesinde yok (${p.topic_id})`);
@@ -86,6 +107,7 @@ export function lessonErrors(l, topicIds = null) {
         if ([...head, ...rows.flat()].some((x) => String(x).length > 28)) add(`${n}: tablo hücresi 28 harften uzun`);
       }
     }
+    if (c.fig && typeof c.fig === 'object' && FIGS.includes(c.fig.type)) for (const x of figCut(c.fig)) add(`${n}: şekildeki yazı çizimde kesiliyor ("${x}")`);
     if (c.ask != null) {
       asks.push(i);
       kinds.push(c.ask?.kind || 'choice');
@@ -100,6 +122,15 @@ export function lessonErrors(l, topicIds = null) {
   if (asks.length && asks[0] > 2) add('ilk soru en geç 3. kartta olmalı');
   if (cards.length >= 2 && !asks.includes(cards.length - 2)) add('sondan bir önceki kartta soru olmalı');
   if (letterUsed.length >= 2 && new Set(letterUsed).size === 1) add('şıklı soruların doğru cevabı hep aynı harf');
+  // Görsellik (ilkokul): matematikte en az 4 kartta çizim (tablo ve işaretli metin sayılmaz), öbür derslerde en az 3 şekil.
+  if (grade <= 4) {
+    const figs = cards.filter((c) => c?.fig && FIGS.includes(c.fig.type)).map((c) => c.fig);
+    const drawn = figs.filter((f) => !['table', 'mark'].includes(f.type)).length;
+    if (math && drawn < 4) add(`çizimli kart ${drawn} (matematikte en az 4; tablo sayılmaz)`);
+    if (!math && figs.length < 3) add(`şekilli kart ${figs.length} (en az 3 olmalı)`);
+    const keys = figs.map((f) => JSON.stringify(f));
+    if (new Set(keys).size !== keys.length) add('aynı şekil iki kartta');
+  }
   // Kısa yol: ayrıntı kartları (extra) atlanınca kalan kartlar.
   if (cards.some((c) => c && c.extra != null && c.extra !== true)) add('"extra" yalnızca true olabilir (ana kartta yazılmaz)');
   const extras = cards.filter((c) => c?.extra === true).length;

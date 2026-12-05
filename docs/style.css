@@ -706,6 +706,13 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .step-table th, .step-table td { border: 1px solid var(--rule); padding: 4px 8px; text-align: center; }
 .step-table th { background: #EEF4FF; }
 .step-mark { margin: 0; padding: 8px 10px; border-radius: 8px; background: #FFFBEA; line-height: 1.6; }
+.step-icons { display: flex; flex-direction: column; gap: 8px; }
+.step-icons-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.step-icons-set { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 1.7rem; line-height: 1.2; min-width: 0; max-width: 100%; }
+.step-icons-set > span { display: inline-flex; flex-wrap: wrap; gap: 2px; max-width: 100%; }
+.step-icons-set i { font-style: normal; }
+.step-icons-set i.gone { opacity: 0.28; text-decoration: line-through; filter: grayscale(1); }
+.step-icons-row b { font-size: 0.95rem; }
 .step-mark mark { background: #FFE066; padding: 0 2px; border-radius: 3px; }
 @keyframes step-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .step.now { animation: none; } }

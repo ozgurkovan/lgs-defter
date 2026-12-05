@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lessonErrors } from './lesson-check.mjs';
+import { lessonErrors, figCut } from './lesson-check.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(root, 'docs', 'lesson.js'), 'utf8');
@@ -47,7 +47,7 @@ const good = {
   pre: [{ ask: { ...multi, no: undefined }, brush: 'Madde, yer kaplayan her şeydir.', topic_id: 'g2.hayat.madde' }],
   cards: [
     { text: 'Bir.', ask: choice }, { text: 'İki.', fig: { type: 'table', head: ['Hâl', 'Örnek'], rows: [['Katı', 'taş']] } }, { text: 'Üç.', ask: sort },
-    { text: 'Dört.', extra: true }, { text: 'Beş.', ask: order }, { text: 'Altı.', extra: true }, { text: 'Yedi.', ask: { ...choice, answer: 'A' } }, { text: 'Aklında kalsın.' }],
+    { text: 'Dört.', extra: true, fig: { type: 'pie', parts: 4, taken: 1 } }, { text: 'Beş.', ask: order }, { text: 'Altı.', extra: true, fig: { type: 'icons', rows: [{ icon: '🧊', count: 3 }] } }, { text: 'Yedi.', ask: { ...choice, answer: 'A' } }, { text: 'Aklında kalsın.' }],
 };
 const L = T.lessonClean(good);
 check('anlatım: ön bilgi ve kartlar temizlenir; bozuk sorulu kart sorusuz kalır; bozuk ön bilgi atlanır; kartı yoksa anlatım yok',
@@ -85,7 +85,7 @@ check('biçim denetçisi: 3. sınıfta D şıkkı, uzun kart, "kolay" sözü, bi
   && errs({ cards: good.cards.map((c, i) => (i === 3 ? { text: 'Bu çok kolay.' } : c)) }).length > 0
   && errs({ cards: good.cards.map((c, i) => (i === 3 ? { text: 'Bu basit bir iş.' } : c)) }).length > 0
   // "basit kesir" terimdir, "kolaylaştırmak" başka sözcüktür: ikisi de serbest.
-  && errs({ cards: good.cards.map((c, i) => (i === 3 ? { text: 'Payı paydasından küçük kesre basit kesir deriz. İşi kolaylaştırmak için böleriz.', extra: true } : c)) }).length === 0
+  && errs({ cards: good.cards.map((c, i) => (i === 3 ? { text: 'Payı paydasından küçük kesre basit kesir deriz. İşi kolaylaştırmak için böleriz.', extra: true, fig: good.cards[3].fig } : c)) }).length === 0
   && errs({ cards: good.cards.map((c, i) => (i === 3 ? { text: 'a', fig: { type: 'resim' } } : c)) }).length > 0
   && errs({ cards: good.cards.map((c, i) => (i === 3 ? { text: 'a', fig: { type: 'table', head: ['1', '2', '3', '4', '5'], rows: [] } } : c)) }).length > 0
   && errs({ pre: [{ ...good.pre[0], topic_id: 'g2.yok.konu' }] }).length > 0 && errs({ pre: [] }).length > 0
@@ -98,5 +98,21 @@ check('biçim denetçisi: ayrıntı kartı yok ya da çok, ilk ya da son kart ay
   && errs({ cards: good.cards.map((c, i) => (i === 7 ? { ...c, extra: true } : c)) }).some((e) => e.includes('ilk ve son'))
   && errs({ cards: good.cards.map((c, i) => (i === 2 || i === 4 ? { ...c, extra: true } : i === 3 || i === 5 ? { text: c.text } : c)) }).some((e) => e.includes('kısa yolda'))
   && errs({ cards: good.cards.map((c, i) => (i === 1 ? { ...c, extra: false } : c)) }).some((e) => e.includes('yalnızca true')));
+
+const mathGood = { ...good, topic_id: 'g4.matematik.kesirler', pre: [{ ...good.pre[0], fig: { type: 'pie', parts: 2, taken: 1 } }, { ...good.pre[0], fig: { type: 'fraction', bars: [{ parts: 4, filled: 1 }] } }],
+  cards: good.cards.map((c, i) => ({ ...c, ...(c.ask?.kind === 'choice' ? { ask: { ...c.ask, choices: { A: 'taş', B: 'süt', C: 'kalem', D: 'cam' } } } : {}),
+    ...(i === 1 ? { fig: { type: 'grid', rows: 2, cols: 3, filled: 4 } } : i === 4 ? { fig: { type: 'fraction', bars: [{ parts: 3, filled: 2 }] } } : {}) })) };
+check('biçim denetçisi, görsellik: şekli az anlatım, aynı şeklin yinelenmesi, matematikte tabloyla yetinme ve şekilsiz ön bilgi yakalanır; ön bilgi anlatımı uygulamanın başlığını yinelemez; iyi matematik anlatımı geçer',
+  errs({ cards: good.cards.map(({ fig, ...c }) => c) }).some((e) => e.includes('şekilli kart'))
+  && errs({ cards: good.cards.map((c, i) => (i === 5 ? { ...c, fig: good.cards[3].fig } : c)) }).some((e) => e.includes('aynı şekil'))
+  && lessonErrors(mathGood, null).length === 0
+  && lessonErrors({ ...mathGood, cards: mathGood.cards.map((c, i) => (i === 1 ? { ...c, fig: { type: 'table', head: ['a'], rows: [['b']] } } : c)) }, null).some((e) => e.includes('çizimli kart'))
+  && lessonErrors({ ...mathGood, pre: mathGood.pre.map(({ fig, ...p }) => p) }, null).some((e) => e.includes('ön bilgi anlatımı şekil'))
+  && errs({ pre: [{ ...good.pre[0], brush: 'Buradan başlayalım. Madde yer kaplar.' }] }).some((e) => e.includes('başlığını')), lessonErrors(mathGood, null).join(' | '));
+
+check('denetçi: şekildeki yazı çizimde kesiliyorsa yakalar ("50 + 50 = 100" → "50 + 50 = 10"); sığan yazıda susar',
+  figCut({ type: 'bars', rows: [{ label: '50 + 50 = 100', parts: [{ size: 50, text: '50' }, { size: 50, text: '50' }] }] }).includes('50 + 50 = 100')
+  && figCut({ type: 'bars', rows: [{ label: '100', parts: [{ size: 50, text: '50' }, { size: 50, text: '50' }] }] }).length === 0
+  && figCut({ type: 'pie', parts: 4, taken: 1, label: '4 dilimden 1 dilim' }).length === 0);
 
 process.exit(fails ? 1 : 0);

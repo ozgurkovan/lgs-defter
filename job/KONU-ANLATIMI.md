@@ -7,6 +7,18 @@ a wrong lesson teaches every child wrongly). For now only Turkish-curriculum top
 questions on the way (velinin isteği, 2026-12-05: "konu anlatımı yaparken arada sorular sorarak
 yapabilir miyiz?"): the child reads a card or two, answers a question, sees why, goes on.
 
+Standing rules for every lesson, in every curriculum (velinin kararı, 2026-12-05, resimli anlatımı
+görünce: "lütfen kurallarımıza koy, ABD için de benzerlerini yapacağız"). When lessons for US topics
+are written, the same rules hold, in English and against that state's standards instead of the MEB
+programme:
+- It asks on the way: small touch questions between the cards, never a wall of text.
+- It starts from what the child knows: prerequisite questions first, and a short refresher (with a
+  link to the basic topic's lesson) when the child does not know.
+- Two paths: short for a child who is doing well, detailed for a child who struggles.
+- It shows, it does not only tell: in grades 1–4 the idea is drawn (a pizza cut into 4 with one slice
+  taken out, objects to count, a number line), and the text points at the picture. The minimums are
+  in the `fig` rule below and the format checker enforces them.
+
 This file describes how one lesson is written. Which topics to write is given by whoever starts the
 work. Lessons are written to files first (`.work/anlatim/<topic_id>.json`, one lesson per file) and
 loaded into `topic_lessons` only after they are checked. Do not write to the database yourself unless
@@ -58,7 +70,8 @@ One JSON object per topic:
     "Maddenin hâlleri" in grade 4: telling a solid from a liquid), never the new topic.
   - `brush`: shown when she does not know it: the earlier idea taught again from the start in three
     or four short sentences with one example (at most 400 characters), so that she can go on. Kind,
-    never a reproach: not knowing it is normal and this is where we start.
+    never a reproach: not knowing it is normal and this is where we start. The app prints "Sorun
+    değil, buradan başlayalım." above it, so do not open the `brush` with those words.
   - `topic_id`: the id of the topic that teaches this earlier idea, chosen from the list of all topics
     you were given (same subject, an earlier topic of the same grade or a lower grade); the app offers
     that topic's lesson first when it exists. Leave it out when no topic fits; never guess an id.
@@ -92,9 +105,33 @@ One JSON object per topic:
     can be answered from those cards alone.
   - At least 3 of the `ask` questions, of at least 2 kinds, sit on cards without `extra`.
   - An `extra` card may carry an `ask` (more practice for the child who needs it).
-- `fig` (optional) on a card only when a drawing really helps; exactly the figure types of section 1h
-  of `job/INSTRUCTIONS.md` (numberline, fraction, bars, grid, groups, shape, table, mark) with the same
-  fields and limits, nothing else. Numbers in the figure match the text. Tables: at most 4 columns and
+- `fig`: show it, do not only say it (velinin isteği, 2026-12-05, bir kesir anlatımına bakarken: "biraz
+  daha görsel olsaydı; pizzayı 4'e bölmüş olsaydık, 1 tanesi çocuğun elinde, giden dilim kesikli
+  çizgiyle görünseydi... o yaş grubuna hitap etmeliyiz"). A child of this age understands a picture
+  before a sentence. Whenever a card talks about something that can be drawn with the figure types,
+  it carries the drawing, and the text then points at it ("Resme bak: ..."). Primary school (grades
+  1–4): at least 4 cards of a Math lesson and at least 3 cards of any other lesson carry a `fig`;
+  never the same figure twice. A `pre` item's `brush` should carry a `fig` too when the idea can be
+  drawn (`{"ask": ..., "brush": "...", "fig": {...}}`); in Math always.
+  Exactly the figure types of section 1h of `job/INSTRUCTIONS.md` (numberline, fraction, bars, grid,
+  groups, shape, table, mark, pie, icons) with the same fields and limits, nothing else:
+  - `pie` for anything round cut into equal slices (fractions with pizza, pasta, elma; taken slices are
+    shown pulled out with a dashed gap where they were);
+  - `icons` for things to count, share, take away or group (elma, kalem, bilye, para, yıldız) and, in
+    other subjects, for a row of small pictures that carries meaning (☀️ 🌧️ ❄️ for weather; 🧲 for a
+    magnet); only plain, common emoji, one per row;
+  - `fraction`, `numberline`, `bars`, `grid`, `groups`, `shape` for the Math ideas they draw;
+  - `table` and `mark` for words, sorting and sentences; a table does not count toward the minimum
+    in Math, where a real drawing is wanted.
+  Numbers and labels in the figure match the text exactly. How figures really draw (found by the
+  first visual review, 2026-12-05): the code cuts long labels (a `bars` row label and a numberline
+  jump label at 12 characters, an `icons` label at 40; the checker reports a cut label); all rows
+  of one `bars` figure share one scale, so rows that are equal in value must have equal totals in
+  the same unit, and a part without `tone` takes its colour from its position; give an `icons` row
+  of more than 8 a `per`; an icon is one emoji from Unicode 11 or older (no 🪨, 🧊, no joined
+  family emojis) whose meaning matches its label. A figure never shows the answer to the question
+  on its own card. Do not describe in words a picture the
+  child cannot see ("aşağıdaki pizzada" without a `fig`). Tables: at most 4 columns and
   6 rows, cell texts short (at most 28 characters), because they are read on a phone.
 - `ask` (the questions on the way; velinin isteği, 2026-12-05: "interaktif istiyorum, özellikle küçük
   çocuklar için, 4. sınıfa kadar"): the child does something with her finger, not only reads. 4 or 5

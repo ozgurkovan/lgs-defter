@@ -29,11 +29,16 @@ const figs = {
   triangle: { type: 'shape', kind: 'triangle', labels: { bottom: '10', height: 'h' } },
   circle: { type: 'shape', kind: 'circle', labels: { r: '3 cm', d: '6 cm' } },
   table: { type: 'table', head: ['Anlam', 'Örnek'], rows: [['yukarı gitmek', 'Tepeye çıktı.']] },
+  pie: { type: 'pie', parts: 4, taken: 1, label: '1/4', takenLabel: 'yenen' },
+  icons: { type: 'icons', rows: [{ icon: '🍎', count: 12, per: 4, gone: 2, label: '12 elma' }] },
   mark: { type: 'mark', text: 'Dağın tepesine çıktık.', marks: ['tepesine çıktık'] },
 };
 const out = Object.fromEntries(Object.entries(figs).map(([k, f]) => [k, T.stepFigure(f)]));
 check('her şekil kalıbı çizilir, bozuk sayı yok (sayı doğrusu, kesir, bant, kareli alan, gruplar, dikdörtgen, üçgen, daire, tablo, işaret)',
-  Object.values(out).every((s) => s && clean(s)) && ['numberline', 'fraction', 'bars', 'grid', 'groups', 'rect', 'triangle', 'circle'].every((k) => out[k].startsWith('<svg'))
+  Object.values(out).every((s) => s && clean(s)) && ['numberline', 'fraction', 'bars', 'grid', 'groups', 'rect', 'triangle', 'circle', 'pie'].every((k) => out[k].startsWith('<svg'))
+  && out.pie.includes('stroke-dasharray') && (out.icons.match(/<i/g) || []).length === 12 && (out.icons.match(/class="gone"/g) || []).length === 2
+  && [1, 2, 12].every((n) => clean(T.stepFigure({ type: 'pie', parts: n, taken: 1 }))) && T.stepFigure({ type: 'icons', rows: [{ icon: '<b>', count: 99 }] }).includes('&lt;b&gt;')
+  && (T.stepFigure({ type: 'icons', rows: [{ icon: 'x', count: 99 }] }).match(/<i/g) || []).length === 20
   && out.table.startsWith('<table') && out.mark.includes('<mark>tepesine çıktık</mark>'));
 check('sayı doğrusunda Türkçe ondalık virgül, İngilizcede nokta',
   T.stepFigure({ type: 'numberline', from: 0, to: 1, step: 0.5 }).includes('>0,5<') && T.stepFigure({ type: 'numberline', from: 0, to: 1, step: 0.5 }, false).includes('>0.5<'));
