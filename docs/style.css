@@ -880,3 +880,8 @@ label.row > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; f
 /* Ana sayfadaki kitap bölümü: birden çok kitapta açılır liste */
 .book-tail select { width: 100%; }
 .book-body { min-width: 0; }
+/* Soru beğenisi: 👍'den sonra 6 yıldıza kadar */
+.vote-stars { gap: 8px; flex-wrap: wrap; }
+.vote-star-set { display: inline-flex; gap: 2px; }
+.vote-star { min-width: 40px; min-height: 40px; padding: 0; border: 0; background: none; font-size: 1.6rem; line-height: 1; color: var(--rule); cursor: pointer; }
+.vote-star[aria-pressed="true"] { color: #e0a100; }

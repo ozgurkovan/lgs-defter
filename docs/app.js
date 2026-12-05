@@ -2004,30 +2004,45 @@ function messageBox() {
     send, list);
 }
 
-/* Soru beğenisi (velinin isteği, 2026-11-16): cevaptan sonra 👍 / 👎; 👎'de nedenini yazabilir. Oy hemen kaydedilir,
-   değiştirilebilir (soru başına bir oy, question_votes). Sonucu ve takvimi etkilemez; "Soruda sorun var"dan ayrıdır.
-   Yalnızca öğrencinin kendi hesabında görünür. */
+/* Soru beğenisi (velinin isteği, 2026-11-16): cevaptan sonra 👍 / 👎; 👎'de nedenini yazabilir. 👍'den sonra ne kadar
+   beğendiği sorulur: 6 yıldıza kadar (velinin isteği, 2026-12-04: "beğendim de de ne kadar beğendiğini soralım… 6 yıldıza
+   kadar doldurabilecek"); yıldıza dokunmazsa yalnızca 👍 kalır. Oy hemen kaydedilir, değiştirilebilir (soru başına bir
+   oy, question_votes). Sonucu ve takvimi etkilemez; "Soruda sorun var"dan ayrıdır. Yalnızca öğrencinin kendi hesabında. */
+const VOTE_STARS = 6;
 function voteRow(questionId) {
   if (state.profile?.role !== 'student') return null;
-  let vote = 0;
+  let vote = 0, stars = null;
   const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'Neden beğenmedin? İstersen yaz.', 'aria-label': 'Neden beğenmedin' });
   const thanks = h('span', { class: 'small muted', hidden: true }, 'Teşekkürler!');
   const save = async () => {
+    const row = { student_id: sid(), question_id: questionId, vote,
+      note: vote < 0 ? note.value.trim() || null : null, updated_at: new Date().toISOString() };
     try {
-      await q(sb.from('question_votes').upsert({
-        student_id: sid(), question_id: questionId, vote,
-        note: vote < 0 ? note.value.trim() || null : null, updated_at: new Date().toISOString(),
-      }));
+      // Yıldız sütunu olmayan eski veritabanında oy yine kaydedilir.
+      try { await q(sb.from('question_votes').upsert({ ...row, stars: vote > 0 ? stars : null })); }
+      catch (e) { if (!/stars/.test(e?.message || '')) throw e; await q(sb.from('question_votes').upsert(row)); }
       thanks.hidden = false;
     } catch (e) { console.error(e); toast('Kaydedilemedi, tekrar dene.'); }
   };
   const why = h('div', { class: 'stack', style: 'gap: 6px', hidden: true },
     note, h('div', { class: 'row' }, h('button', { class: 'ghost small', onclick: save }, 'Gönder')));
+  const starBtns = Array.from({ length: VOTE_STARS }, (_, i) => h('button', { class: 'vote-star', type: 'button', 'aria-pressed': 'false',
+    'aria-label': `${i + 1} yıldız`, onclick: () => { stars = i + 1; paintStars(); thanks.hidden = true; save(); } }, '☆'));
+  const paintStars = () => starBtns.forEach((b, i) => {
+    const on = stars != null && i < stars;
+    b.textContent = on ? '★' : '☆';
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const starRow = h('div', { class: 'row vote-stars', hidden: true },
+    h('span', { class: 'small muted' }, 'Ne kadar beğendin?'), h('span', { class: 'vote-star-set' }, starBtns));
   const pick = (v) => {
     vote = v;
+    if (v !== 1) stars = null;
+    paintStars();
     up.setAttribute('aria-pressed', String(v === 1));
     down.setAttribute('aria-pressed', String(v === -1));
     why.hidden = v !== -1;
+    starRow.hidden = v !== 1;
     thanks.hidden = true;
     save();
     if (v === -1) note.focus();
@@ -2036,7 +2051,7 @@ function voteRow(questionId) {
   const down = h('button', { class: 'chip', 'aria-pressed': 'false', 'aria-label': 'Bu soruyu beğenmedim', onclick: () => pick(-1) }, '👎');
   return h('div', { class: 'stack vote-row', style: 'gap: 6px' },
     h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Bu soru nasıldı?'), up, down, thanks),
-    why);
+    starRow, why);
 }
 
 /* Öğrencinin "Soruda sorun var" bildirimleri: hangi soru, ne dedi (kendi açıklaması), kontrol sonucu.

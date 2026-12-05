@@ -27,13 +27,21 @@ create policy votes_update on public.question_votes for update to authenticated
 grant select, insert, update on public.question_votes to authenticated;
 grant all on public.question_votes to service_role;
 
--- Soru başına özet (yalnızca yönetim ve saatlik görev; kullanıcılar göremez).
-create or replace view public.question_vote_summary as
+-- 👍'den sonra ne kadar beğendiği: 1-6 yıldız (velinin isteği, 2026-12-04: "beğendim de de ne kadar beğendiğini soralım,
+-- 6 yıldıza kadar doldurabilecek"). Boş = yalnızca 👍 dedi, yıldız vermedi. 👎'de hep boştur.
+alter table public.question_votes add column if not exists stars smallint
+  check (stars is null or (stars between 1 and 6 and vote = 1));
+
+-- Soru başına özet (yalnızca yönetim ve saatlik görev; kullanıcılar göremez). Sütun eklendiği için görünüm yeniden kurulur.
+drop view if exists public.question_vote_summary;
+create view public.question_vote_summary as
   select q.id as question_id, q.source, q.subject, q.topic_id,
          count(*) filter (where v.vote = 1) as up,
          count(*) filter (where v.vote = -1) as down,
          array_remove(array_agg(v.note order by v.updated_at desc) filter (where v.vote = -1), null) as notes,
-         left(q.stem, 200) as stem
+         left(q.stem, 200) as stem,
+         count(v.stars) as starred,
+         round(avg(v.stars), 1) as avg_stars
   from public.question_votes v join public.questions q on q.id = v.question_id
   group by q.id;
 revoke all on public.question_vote_summary from anon, authenticated;

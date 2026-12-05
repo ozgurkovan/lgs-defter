@@ -888,6 +888,12 @@ Leave out votes from test accounts (the student ids in `tools/test-accounts.mjs`
 - Taste only ("çok uzun", "sıkıcı", "çok kolay", "çok zor") → nothing to fix; use it when you write new
   questions for that topic. Questions with many 👍 and no 👎 are good models for new ones.
 
+**Stars.** After 👍 a student can say how much she liked the question: `stars`, 1 to 6 (empty = just
+👍). `question_vote_summary` has `starred` (how many gave stars) and `avg_stars`. When you write new
+questions for a topic, look at its best-liked ones (`question_vote_summary?topic_id=eq.<id>&avg_stars=gte.5&starred=gte.2&order=avg_stars.desc&limit=5`)
+and take from them what children enjoy: the kind of context, the length, the type of task. Take the
+style, never the question. Low stars on a 👍 (1 or 2) mean "fine, nothing special": no action.
+
 **Heavily disliked question: 3 or more different students gave 👎 and 👎 are at least as many as 👍.**
 Do a full review and decide whether the dislike is justified:
 1. The question itself: answer key, exactly one defensible choice, wording, figure or table, fit to the

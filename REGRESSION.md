@@ -189,6 +189,11 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   (`exam_question_kin`); biri için yazılan hata tekrarı soruları öbürlerine de gelir (`exam_kin`, uygulama okur) ve
   `mistake_variant_needs` onlar için yeniden soru istemez. Katalogda olmayan denemede eskisi gibi. Bekletme bozulmaz.
   [O] `test-exam-catalog.sql`; ekranda iki çocukla [E]
+- **Beğenide yıldız** (v148; velinin isteği, 2026-12-04: "beğendim de de ne kadar beğendiğini soralım… elini thumbs up'a
+  bastı, sonra yıldızlar, 6 yıldıza kadar doldurabilecek"): öğrenci 👍'ye basınca "Ne kadar beğendin?" ve 6 yıldız çıkar;
+  dokunduğu yıldıza kadar dolar ve kaydedilir (\`question_votes.stars\`), değiştirebilir, dokunmazsa yalnızca 👍 kalır.
+  👎'ye geçince yıldızlar kapanır ve silinir, neden kutusu açılır. Sonucu ve takvimi etkilemez. Görev çok yıldız alan
+  soruların tarzını yeni sorularda örnek alır. [A] yıldız satırı ve kayıt; veritabanında sınır (1-6, yalnızca 👍'de) [O]
 - **Kitap seçimi ve sınavı geçmiş kitap** (v147; velinin isteği, 2026-12-02: "ilk kitap soruları yok olmuş… sınavı
   ertelenmiş, girmek istediğinde bulamadı… yüklenmiş kitapları dropdown ile seçsek, en son yüklenmiş kitap seçili
   gelse"): çocuğun ana sayfasında, konu tekrarının altındaki kitap bölümünde birden çok kitap varsa açılır liste; en son

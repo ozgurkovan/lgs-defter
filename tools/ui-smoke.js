@@ -429,15 +429,21 @@
           const upOk = writes.length === 1 && writes[0][0] === 'question_votes' && writes[0][1].vote === 1 && writes[0][1].note === null
             && writes[0][1].student_id === sid() && writes[0][1].question_id === qid && up.getAttribute('aria-pressed') === 'true'
             && !vr.querySelector('span.small.muted[hidden]') && why.hidden;
+          // 👍'den sonra yıldız satırı açılır (velinin isteği, 2026-12-04): 6 yıldız, dokunulan sayı kadar dolar ve kaydedilir.
+          const starRow = vr.querySelector('.vote-stars'), starBtns = [...vr.querySelectorAll('button.vote-star')];
+          const starsShown = !!starRow && !starRow.hidden && starBtns.length === 6 && writes[0][1].stars === null;
+          starBtns[3]?.click(); await wait(150);
+          const starOk = starsShown && writes.length === 2 && writes[1][1].vote === 1 && writes[1][1].stars === 4
+            && starBtns.filter((b) => b.getAttribute('aria-pressed') === 'true').length === 4;
           down.click(); await wait(150);
-          const downOk = writes.length === 2 && writes[1][1].vote === -1 && !why.hidden && down.getAttribute('aria-pressed') === 'true'
-            && up.getAttribute('aria-pressed') === 'false';
+          const downOk = writes.length === 3 && writes[2][1].vote === -1 && writes[2][1].stars === null && !why.hidden && starRow.hidden
+            && down.getAttribute('aria-pressed') === 'true' && up.getAttribute('aria-pressed') === 'false';
           vr.querySelector('textarea').value = '  çok uzundu  ';
           [...vr.querySelectorAll('button')].find((b) => b.textContent === 'Gönder')?.click(); await wait(150);
-          const noteOk = writes.length === 3 && writes[2][1].vote === -1 && writes[2][1].note === 'çok uzundu';
+          const noteOk = writes.length === 4 && writes[3][1].vote === -1 && writes[3][1].note === 'çok uzundu';
           vr.remove();
-          check('Soru beğenisi: 👍 hemen kaydedilir, 👎\'ye değiştirilir, neden kutusu açılır ve "Gönder" nedeni yazar',
-            startOk && upOk && downOk && noteOk, [!startOk && 'başlangıç', !upOk && '👍', !downOk && '👎', !noteOk && `neden (${writes.length} kayıt)`].filter(Boolean).join('; '));
+          check('Soru beğenisi: 👍 hemen kaydedilir, yıldız satırı açılır ve 6 yıldızdan seçilen kaydedilir; 👎\'ye değiştirilince yıldızlar kapanır, neden kutusu açılır ve "Gönder" nedeni yazar',
+            startOk && upOk && starOk && downOk && noteOk, [!startOk && 'başlangıç', !upOk && '👍', !starOk && 'yıldız', !downOk && '👎', !noteOk && `neden (${writes.length} kayıt)`].filter(Boolean).join('; '));
         }
       } finally {
         sb.from = realFrom;
