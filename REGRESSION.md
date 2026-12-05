@@ -701,6 +701,33 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   Üst sınıf konularından yalnızca velinin açtıkları görünür.
 - İşlenen konuya dokununca konunun sayfası: durumu (eksik, takipteki yanlış, oturdu…), sıradaki konu tekrarı, varsa kısa
   anlatım, YouTube bağlantısı ve "Bu konudan N soru çöz".
+- **Konu anlatımı** (v150; velinin isteği, 2026-12-05: "bu konuların anlatımı da olsa", "arada sorular sorarak",
+  "interaktif istiyorum, özellikle küçük çocuklar için", "çocuğa basit kavramları soralım, bilmiyorsa eğitimi daha başa
+  yönlendirelim"; `docs/lesson.js`, `supabase/topic-lessons.sql`, `job/KONU-ANLATIMI.md`): her konunun bir kez yazılmış
+  ortak anlatımı (`topic_lessons`; en güçlü modelle yazılır, şimdilik yalnızca Türkiye müfredatı; çocuk yalnızca
+  denetlenmiş ve açık olanı görür). Konunun sayfasında "Konu anlatımı" kartı ve "📖 Anlatımı aç" (anlatımı olmayan konuda
+  kart yok). Anlatım sayfası: önce 1-3 ön bilgi sorusu ("Başlamadan önce küçük bir soru", tek deneme); bilirse geçer,
+  bilemezse "Sorun değil, buradan başlayalım" ile o temel kısaca yeniden anlatılır ve temel konunun anlatımı varsa
+  "📖 Önce bunu öğrenelim: …" çıkar (o anlatım açılır, bitince "Asıl konuya dön" ile kaldığı yere dönülür; en çok üç kat).
+  Sonra kartlar tek tek ("Kart 2 / 8", ilerleme çubuğu, 🔊 sesli okuma, gerekirse adım adım çözümün şekil kalıpları);
+  ara sorulu kartta soru çözülmeden "Sonraki ›" kapalı. Ara soru türleri, hepsi dokunarak: şık seçme, uyanların hepsini
+  işaretleme, kutulara ayırma (madde tek tek gelir, doğru kutuya dokunulur), sıralama (sırayla dokunulur), sayı yazma.
+  Yanlışta ipucu çıkar, yeniden dener; üçüncü yanlışta doğrusu nedeniyle gösterilir ve geçilir. "‹ Önceki" ile dönülen
+  kartta çözülmüş soru bitmiş görünür. Bitişte "Anlatımı bitirdin", "Bu konudan soru çöz" (konu sayfasına döner) ve
+  "Baştan anlat". **İki yol** (velinin isteği, 2026-12-05: "iyi öğrenciye daha az detaylı anlatım, kötü öğrenciye detaylı";
+  "iyi öğrenciyse kısa, ama interaktif sorularda ya da önceki sorularda çok hata varsa detaylı"): kartların bir kısmı
+  ayrıntı kartıdır (`extra`, anlatım başına 2-4). Ön bilgi sorularını bilen ve o derste iyi giden çocuk kısa yoldan
+  gider: yalnızca ana kartlar ("Kart 1 / 5"). Ayrıntılı yola (bütün kartlar) düşenler: ön bilgi sorusunu bilemeyen;
+  o dersteki son 30 cevabının (en az 10 cevap) %70'inden azı doğru olan; kısa yolda ara sorularda toplam iki yanlış
+  deneme yapan (kalan ayrıntı kartları gelir); "Daha ayrıntılı anlat"a basan; temel anlatımından dönen; soru çözerken
+  "Anlamadım" deyip açan. Çocuğa hangi yolda olduğu söylenmez. Kısa yolun sonunda "Baştan anlat" yerine "Ayrıntılı
+  anlat". Yol `lesson_runs.path`'e yazılır. Soru çözerken yanlıştan sonra "Anlamadım" denince, kişiye özel kısa anlatımı yoksa konunun ortak
+  anlatımı "📖 Bu konunun anlatımı" altında oturumdan çıkmadan açılır. Açma ve bitirme `lesson_runs`'a yazılır (bilemediği
+  ön bilgi sayısı, yanlış deneme sayısı; veli bakarken yazılmaz; yazılamazsa anlatım yine çalışır). Tablo yoksa ya da
+  okunamazsa hiçbir yerde anlatım görünmez, başka hiçbir şey bozulmaz. [O] `tools/test-lesson.mjs` (temizleme, doğruluk,
+  karıştırma, biçim denetçisi `tools/lesson-check.mjs`), `supabase/test-topic-lessons.sql` (yetkiler); [A] ekran testi
+  (sayfada verilen örnek anlatımla bütün akış; anlatımı olan konuda "Anlatımı aç"); [E] gerçek bir anlatımı telefonda
+  baştan sona okumak.
 - Konu çalışması: en fazla 10 soru, yalnızca o konudan. Önce hiç görmediği sorular (velinin seçimi), ama konunun 10 görülmemiş
   sorusu günlük tekrarlara kalır (konu ve hata tekrarı yalnızca görülmemiş soru alır; konu çalışması onları soru sıkıntısına
   düşürmez). Yetmezse daha önce hep doğru yaptıkları (en eskiden). Hata maddelerine ayrılmış benzerler ve kitap soruları

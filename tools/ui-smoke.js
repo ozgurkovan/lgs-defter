@@ -463,6 +463,124 @@
       check('Adım adım çözüm: kısa çözümün altında düğme, adımlar tek tek açılır, şekil çizilir, sonda "Baştan anlat"', !!open && first && second,
         [!open && 'düğme yok', !first && 'ilk adım', !second && 'ikinci adım ya da şekil'].filter(Boolean).join('; '));
     }
+    // Konu anlatımı (velinin isteği, 2026-12-05; lesson.js): ön bilgi sorusu bilinmezse temel yeniden anlatılır ve o
+    // temelin anlatımı önerilir; kartlar tek tek açılır, ara soru çözülmeden sonraki karta geçilmez; beş soru türü
+    // (şık, hepsini işaretle, kutulara ayır, sırala, sayı yaz) dokunarak çözülür; üç yanlışta doğrusu gösterilir.
+    // Anlatım sayfada verilir (veritabanına bir şey gitmez). Her rolde.
+    {
+      const ask = (kind, more) => ({ kind, q: 'Soru?', yes: 'Evet, doğru.', no: 'İpucu.', ...more });
+      const L = lessonClean({ topic_id: 'g4.test.konu', summary: 'Özet.',
+        pre: [{ ask: ask('multi', { items: ['taş', 'su', 'sevinç', 'hava'], right: [0, 1, 3] }), brush: 'Temel anlatım.', topic_id: 'g3.test.temel' }],
+        cards: [
+          { text: 'Kart bir.', ask: ask('choice', { choices: { A: 'a', B: 'b', C: 'c', D: 'd' }, answer: 'B' }) },
+          { text: 'Kart iki.', fig: { type: 'table', head: ['Hâl', 'Örnek'], rows: [['Katı', 'taş']] }, ask: ask('sort', { buckets: ['Katı', 'Sıvı'], items: [{ t: 'buz', b: 0 }, { t: 'süt', b: 1 }, { t: 'taş', b: 0 }, { t: 'ayran', b: 1 }] }) },
+          { text: 'Kart üç.', ask: ask('order', { items: ['1 g', '1 kg', '1 ton'] }) },
+          { text: 'Kart dört.', ask: ask('number', { answer: 300, unit: 'cm' }) },
+          { text: 'Aklında kalsın.' }] });
+      const seen = { pre: null, done: false, prog: null };
+      const box = lessonView(L, { preLesson: () => 'Temel konu', onPre: (t, stage) => { seen.pre = [t, stage]; }, onDone: () => { seen.done = true; }, onProgress: (p) => { seen.prog = p; } });
+      document.body.append(box);
+      const btn = (text) => [...box.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(text));
+      const msg = () => box.querySelector('.lesson-msg')?.textContent || '';
+      // Ön bilgi: eksik seçim yanlış sayılır; temel anlatılır, "Önce bunu öğrenelim" çıkar.
+      btn('taş')?.click(); btn('Kontrol et')?.click();
+      const preOk = !!box.querySelector('.lesson-brush') && box.querySelectorAll('.lesson-chip.right').length === 3 && !!btn('📖 Önce bunu öğrenelim: Temel konu');
+      btn('📖 Önce')?.click();
+      const preGo = seen.pre?.[0] === 'g3.test.temel' && seen.pre?.[1] === 1;
+      btn('Devam')?.click();
+      // Şık: soru çözülmeden "Sonraki" kapalı; yanlışta ipucu, doğruda neden.
+      const locked = btn('Sonraki')?.disabled === true;
+      btn('A')?.click(); const hint = msg() === 'İpucu.';
+      btn('B')?.click(); const choiceOk = locked && hint && msg() === 'Evet, doğru.' && btn('Sonraki')?.disabled === false;
+      btn('Sonraki')?.click();
+      // Kutulara ayır: her madde doğru kutuya; şekil (tablo) çizilir.
+      const figOk = !!box.querySelector('.step-table');
+      for (let k = 0; k < 8 && box.querySelector('.lesson-item'); k++) {
+        const t = box.querySelector('.lesson-item').textContent;
+        box.querySelectorAll('.lesson-bucket')[L.cards[1].ask.items.find((i) => i.t === t).b].click();
+      }
+      const sortOk = figOk && box.querySelectorAll('.lesson-placed').length === 4 && box.querySelector('.lesson-ask').classList.contains('done');
+      btn('Sonraki')?.click();
+      // Sırala: üç yanlışta doğru sıra gösterilir.
+      for (let k = 0; k < 3; k++) [...box.querySelectorAll('.lesson-chips .lesson-chip')].find((b) => b.textContent === '1 ton')?.click();
+      const orderOk = [...box.querySelectorAll('.lesson-ordered li')].map((x) => x.textContent).join('<') === '1 g<1 kg<1 ton' && /Birlikte bakalım/.test(msg());
+      btn('Sonraki')?.click();
+      // Sayı yaz.
+      const num = box.querySelector('.lesson-num');
+      if (num) { num.value = '30'; btn('Kontrol et')?.click(); }
+      const numHint = msg() === 'İpucu.';
+      if (num) { num.value = '300'; btn('Kontrol et')?.click(); }
+      const numOk = numHint && msg() === 'Evet, doğru.';
+      btn('Sonraki')?.click(); btn('Bitir')?.click();
+      const endOk = /Anlatımı bitirdin/.test(box.textContent) && seen.prog?.finished === true && seen.prog?.preMissed === 1 && seen.prog?.askWrong === 5;
+      btn('Bu konudan soru çöz')?.click();
+      box.remove();
+      check('Konu anlatımı: ön bilgi bilinmezse temel anlatılır ve temelin anlatımı önerilir; kartlar tek tek, soru çözülmeden geçilmez; şık, kutulara ayırma, sıralama (üç yanlışta doğrusu), sayı yazma; bitişte "soru çöz"',
+        preOk && preGo && choiceOk && sortOk && orderOk && numOk && endOk && seen.done,
+        [!preOk && 'ön bilgi', !preGo && 'temele yönlendirme', !choiceOk && 'şık', !sortOk && 'kutulara ayırma ya da şekil', !orderOk && 'sıralama', !numOk && 'sayı', !endOk && `bitiş (${JSON.stringify(seen.prog)})`, !seen.done && 'bitiş düğmesi'].filter(Boolean).join('; '));
+    }
+    // Konu anlatımının iki yolu (velinin isteği, 2026-12-05: "iyi öğrenciye daha az detaylı, kötü öğrenciye detaylı"):
+    // iyi giden çocuk yalnızca ana kartları görür; o derste zayıf giden baştan bütün kartları; kısa yoldaki çocuk ara
+    // sorularda ikinci yanlışında ya da "Daha ayrıntılı anlat" deyince ayrıntı kartlarını da görür. Her rolde.
+    {
+      const ask = { kind: 'choice', q: 'Soru?', choices: { A: 'a', B: 'b', C: 'c', D: 'd' }, answer: 'B', yes: 'Evet.', no: 'İpucu.' };
+      const L = lessonClean({ topic_id: 'g4.test.yol', summary: 'Özet.', pre: [],
+        cards: [{ text: 'Ana bir.', ask }, { text: 'Ayrıntı bir.', extra: true }, { text: 'Ana iki.', ask }, { text: 'Ayrıntı iki.', extra: true }, { text: 'Aklında kalsın.' }] });
+      const open = (opts) => { const box = lessonView(L, opts); document.body.append(box); return box; };
+      const btn = (box, text) => [...box.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(text));
+      const label = (box) => box.querySelector('.label')?.textContent || '';
+      // İyi giden: kısa yol, üç kart.
+      let prog = null;
+      let box = open({ recent: { n: 30, right: 28 }, onProgress: (p) => { prog = p; } });
+      const shortStart = /Kart 1 \/ 3/.test(label(box)) && !!btn(box, 'Daha ayrıntılı anlat');
+      btn(box, 'B')?.click(); btn(box, 'Sonraki')?.click();
+      const skipped = /Ana iki/.test(box.textContent) && /Kart 2 \/ 3/.test(label(box));
+      // İki yanlış deneme: ayrıntılı yola döner, sonraki ayrıntı kartı gelir.
+      btn(box, 'A')?.click(); btn(box, 'C')?.click(); btn(box, 'B')?.click();
+      btn(box, 'Sonraki')?.click();
+      const widened = /Ayrıntı iki/.test(box.textContent) && /\/ 5/.test(label(box)) && prog?.path === 'full';
+      box.remove();
+      // "Daha ayrıntılı anlat": hemen bütün kartlar.
+      box = open({ recent: null });
+      btn(box, 'Daha ayrıntılı anlat')?.click();
+      const asked = /Kart 1 \/ 5/.test(label(box)) && !btn(box, 'Daha ayrıntılı anlat');
+      box.remove();
+      // O derste zayıf giden ve "Anlamadım" diyen: baştan ayrıntılı.
+      box = open({ recent: { n: 30, right: 12 } });
+      const weak = /Kart 1 \/ 5/.test(label(box));
+      box.remove();
+      box = open({ recent: { n: 30, right: 30 }, detail: true });
+      const detail = /Kart 1 \/ 5/.test(label(box));
+      box.remove();
+      // Kısa yoldan bitiren: "Ayrıntılı anlat" bütün kartlarla baştan başlatır.
+      box = open({ recent: null });
+      btn(box, 'B')?.click(); btn(box, 'Sonraki')?.click(); btn(box, 'B')?.click(); btn(box, 'Sonraki')?.click(); btn(box, 'Bitir')?.click();
+      const endShort = /Anlatımı bitirdin/.test(box.textContent) && !!btn(box, 'Ayrıntılı anlat');
+      btn(box, 'Ayrıntılı anlat')?.click();
+      const again = /Kart 1 \/ 5/.test(label(box));
+      box.remove();
+      check('Konu anlatımının iki yolu: iyi giden kısa yoldan (ayrıntı kartları atlanır), ikinci yanlış denemede ve "Daha ayrıntılı anlat"ta bütün kartlar; zayıf giden ve "Anlamadım" diyen baştan ayrıntılı; kısa yolun sonunda "Ayrıntılı anlat"',
+        shortStart && skipped && widened && asked && weak && detail && endShort && again,
+        [!shortStart && 'kısa yol başlamadı', !skipped && 'ayrıntı kartı atlanmadı', !widened && 'yanlışlarda genişlemedi', !asked && 'düğmeyle genişlemedi', !weak && 'zayıf giden kısa yolda', !detail && 'detail kısa yolda', !endShort && 'bitişte düğme yok', !again && 'ayrıntılı baştan başlamadı'].filter(Boolean).join('; '));
+    }
+    // Öğrenci: anlatımı olan bir konunun sayfasında "Anlatımı aç" durur ve anlatım sayfası açılır (anlatım yoksa atlanır).
+    if (role === 'student') {
+      const withLesson = [...(await lessonIndex())];
+      const mine = withLesson.length ? (await sb.from('topics').select('id').in('id', withLesson.slice(0, 200)).eq('grade', state.student.grade).eq('curriculum', studentCurriculum(state.student)).limit(1)).data?.[0]?.id : null;
+      if (mine) {
+        const realFrom = sb.from.bind(sb);
+        // Açılış kaydı (lesson_runs) yazılmaz.
+        sb.from = (t) => (t === 'lesson_runs' ? { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'test' } }) }) }) }) } : realFrom(t));
+        try {
+          state.topicId = mine; go('konu'); await settle();
+          const open = [...document.querySelectorAll('#app button')].find((b) => /Anlatımı aç/.test(b.textContent));
+          open?.click(); await settle();
+          const shown = !!document.querySelector('#app .lesson') && state.tab === 'anlatim';
+          check('Konu anlatımı: anlatımı olan konunun sayfasında "Anlatımı aç", anlatım sayfası açılır', !!open && shown, [!open && 'düğme yok', !shown && 'sayfa açılmadı'].filter(Boolean).join('; '));
+          history.back(); await settle();
+        } finally { sb.from = realFrom; }
+      }
+    }
     // Veli: Günlük planda "Kahramanı besleme" ve "Açlığı dondur" kutuları (kaydedilmez).
     if (role === 'parent' && state.student) {
       go('settings'); await settle();

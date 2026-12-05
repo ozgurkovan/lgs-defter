@@ -439,7 +439,7 @@ function renderTabs() {
   const nav = h('nav', { class: 'tabs', 'aria-label': 'Menü' },
     h('div', { class: 'inner' }, tabs.map(([id, label, ic]) =>
       // Konunun sayfası (konu) öğrencinin Konular sekmesinin içindedir.
-      h('button', { 'aria-current': state.tab === id || (id === 'topics' && state.tab === 'konu') ? 'page' : null, onclick: () => go(id) }, icon(ic), label))));
+      h('button', { 'aria-current': state.tab === id || (id === 'topics' && ['konu', 'anlatim'].includes(state.tab)) ? 'page' : null, onclick: () => go(id) }, icon(ic), label))));
   document.body.append(nav);
 }
 
@@ -536,7 +536,7 @@ const rootTab = () => (state.profile?.role === 'student' ? 'home' : state.studen
 // Rolün açabildiği sayfalar: aynı sekmede başka biri giriş yapınca geçmişteki eski sayfalar buna göre süzülür.
 // ABD'de İngilizce kelime kartları yok (yabancı dil ABD öğrencisi için ayrı bir iş).
 const allowedTabs = () => (state.profile?.role === 'student'
-  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'settings', 'reasons', 'together', 'cikti']
+  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti']
   : ['report', 'questions', 'topics', 'upload', 'ask', 'book', 'settings', 'together', 'cikti', // ask: veli de çocuğunun yapamadığı soruları yükler
     ...(state.profile?.role === 'parent' ? ['feedback'] : [])]); // feedback: "Bize yazın" yalnızca velide
 function goBack() {
@@ -598,6 +598,7 @@ function go(tab, how = 'push') {
     send: viewSend, paper: () => viewUpload('deneme'), ask: () => viewUpload('soru'), book: () => viewUpload('kitap'),
     read: () => viewUpload('okuma'), // ilkokul: okuduğu kitabın sayfaları
     topics: viewTopics, konu: viewTopicPractice, // konu: öğrencinin seçtiği konu ve konu çalışması
+    anlatim: viewLesson, // konunun ortak anlatımı (lesson.js)
     settings: viewSettings, report: viewReport, reasons: viewReasons, questions: viewQuestions,
     together: viewTogether, words: viewWords, shop: viewShop, typing: viewTyping, // klavye dersleri: typing.js
     hero: viewHero, // kahramanı besleme: feed.js
@@ -1295,6 +1296,90 @@ function loadGapLessons() {
   const id = sid();
   sb.from('topic_status').select('topic_id, lesson').eq('student_id', id).in('status', ['gap', 'active']).not('lesson', 'is', null)
     .then(({ data }) => { if (sid() === id) gapLessons = new Map((data || []).map((r) => [r.topic_id, r.lesson])); });
+  lessonIndex();
+}
+
+// Ortak konu anlatımı (velinin isteği, 2026-12-05; lesson.js, topic_lessons): her konu için bir kez yazılmış, kartlı ve
+// ara sorulu anlatım. Konunun sayfasında durur; soru çözerken "Anlamadım" deyince de açılır (kişiye özel kısa anlatımı
+// yoksa). lessonIds: anlatımı olan konular; oturumda bir kez okunur, tablo yoksa boş kalır.
+let lessonIds = new Set(), lessonIndexP = null;
+function lessonIndex() {
+  if (!lessonIndexP) {
+    lessonIndexP = sb.from('topic_lessons').select('topic_id')
+      .then(({ data, error }) => { lessonIds = new Set(error ? [] : (data || []).map((r) => r.topic_id)); return lessonIds; }, () => lessonIds);
+  }
+  return lessonIndexP;
+}
+async function lessonLoad(topicId) {
+  const { data, error } = await sb.from('topic_lessons').select('topic_id, summary, pre, cards').eq('topic_id', topicId).maybeSingle();
+  return error ? null : lessonClean(data);
+}
+// Çocuğun anlatımı açması ve bitirmesi (lesson_runs; veli bakarken yazılmaz). Yazılamazsa anlatım yine çalışır.
+async function lessonRunOpen(topicId) {
+  if (isParentView()) return;
+  try {
+    const { data, error } = await sb.from('lesson_runs').select('opens').eq('student_id', sid()).eq('topic_id', topicId).maybeSingle();
+    if (error) return;
+    if (data) await sb.from('lesson_runs').update({ opens: data.opens + 1 }).eq('student_id', sid()).eq('topic_id', topicId);
+    else await sb.from('lesson_runs').insert({ student_id: sid(), topic_id: topicId });
+  } catch (e) { /* kayıt yazılamadı */ }
+}
+function lessonRunFinish(topicId, p) {
+  if (isParentView()) return;
+  sb.from('lesson_runs').update({ finished_at: new Date().toISOString(), pre_missed: Math.min(10, p.preMissed), ask_wrong: Math.min(200, p.askWrong), path: p.path })
+    .eq('student_id', sid()).eq('topic_id', topicId).then(() => {}, () => {});
+}
+// Çocuğun o dersteki son 30 cevabı (anlatımın yolu için: lessonPath). Okunamazsa null: ön bilgi soruları karar verir.
+async function lessonRecent(subject) {
+  try {
+    const { data, error } = await sb.from('reviews').select('correct, items!inner(student_id), questions!inner(subject)')
+      .eq('items.student_id', sid()).eq('questions.subject', subject).order('answered_at', { ascending: false }).limit(30);
+    return error || !data ? null : { n: data.length, right: data.filter((r) => r.correct).length };
+  } catch (e) { return null; }
+}
+function openLesson(topicId) {
+  state.lessonId = topicId;
+  state.lessonBack = [];
+  state.lessonResume = null;
+  go('anlatim');
+}
+// Anlatım sayfası. Ön bilgi sorusunu bilemeyince "Önce bunu öğrenelim" denirse o temel konunun anlatımı açılır
+// (state.lessonBack: dönülecek anlatım ve kaldığı aşama); bitince asıl anlatıma kaldığı yerden dönülür.
+async function viewLesson() {
+  const id = state.lessonId;
+  if (!id) return go('topics', 'replace'); // sayfa yenilendi: hangi konu olduğu bilinmiyor
+  loading();
+  const [topic, lesson, index] = await Promise.all([
+    q(sb.from('topics').select('id, subject, name').eq('id', id).maybeSingle()), lessonLoad(id), lessonIndex()]);
+  if (!topic || !lesson) return go(state.topicId ? 'konu' : 'topics', 'replace');
+  const preIds = lesson.pre.map((p) => p.topic_id).filter((t) => t && index.has(t));
+  const names = new Map(preIds.length ? (await q(sb.from('topics').select('id, name').in('id', preIds))).map((t) => [t.id, t.name]) : []);
+  const recent = await lessonRecent(topic.subject);
+  const back = (state.lessonBack || []).at(-1);
+  const resumed = state.lessonResume?.id === id, resume = resumed ? state.lessonResume.stage : 0;
+  state.lessonResume = null;
+  lessonRunOpen(id);
+  render(
+    h('header', { class: 'stack', style: 'gap: 6px' },
+      h('div', { class: 'row' }, subjTag(topic.subject), h('span', { class: 'tag' }, 'Konu anlatımı')),
+      h('h1', {}, topic.name),
+      back ? h('p', { class: 'small muted' }, `Bunu bitirince "${back.name}" anlatımına kaldığın yerden döneceksin.`) : null),
+    h('section', { class: 'card' }, lessonView(lesson, {
+      start: resume,
+      recent,
+      detail: resumed, // temel anlatımından dönen çocuk ön bilgide takılmıştı: ayrıntılı yol
+      preLesson: (t) => names.get(t) || null,
+      // En çok üç kat geriye gidilir (temelin temeli); daha derinde yalnızca kısa anlatım gösterilir.
+      onPre: (state.lessonBack || []).length < 3 ? (t, stage) => {
+        state.lessonBack = [...(state.lessonBack || []), { id, stage, name: topic.name }];
+        state.lessonId = t;
+        viewLesson();
+      } : null,
+      onDone: back ? () => { state.lessonBack = state.lessonBack.slice(0, -1); state.lessonResume = { id: back.id, stage: back.stage }; state.lessonId = back.id; viewLesson(); }
+        : state.topicId === id ? () => go('konu') : null,
+      doneLabel: back ? `Asıl konuya dön: ${back.name}` : 'Bu konudan soru çöz',
+      onProgress: (p) => { if (p.finished) lessonRunFinish(id, p); },
+    })));
 }
 
 // returnTo: "Ara ver" ve oturum sonu düğmesinin açtığı sayfa (konu çalışmasında konunun sayfası).
@@ -1421,8 +1506,20 @@ function showQuestion() {
     const yt = item.track === 'book' ? null
       : h('a', { class: 'btn', hidden: !help || null, href: youtubeSearch(item.topics?.name || SUBJECTS[subject]?.name), target: '_blank', rel: 'noopener' }, 'YouTube’da konu anlatımı');
     const gapText = item.track === 'book' ? null : gapLessons.get(question.topic_id || item.topic_id);
+    // Kişiye özel kısa anlatımı yoksa konunun ortak anlatımı (varsa) burada açılır; ilk açılışta yüklenir.
+    const lessonTopic = !gapText && item.track !== 'book' && lessonIds.has(question.topic_id || item.topic_id) ? (question.topic_id || item.topic_id) : null;
     const gapBox = gapText ? h('details', { class: 'small', hidden: !help || null }, h('summary', {}, '📖 Bu konunun kısa anlatımı'),
-      h('div', { class: 'note teacher', style: 'margin-top: 6px' }, gapText)) : null;
+      h('div', { class: 'note teacher', style: 'margin-top: 6px' }, gapText))
+      : lessonTopic ? h('details', { class: 'lesson-inline', hidden: !help || null, ontoggle: async (e) => {
+        const box = e.currentTarget;
+        if (!box.open || box.dataset.loaded) return;
+        box.dataset.loaded = '1';
+        const lesson = await lessonLoad(lessonTopic);
+        if (!lesson) return;
+        lessonRunOpen(lessonTopic);
+        // Soruyu yanlış yapıp "Anlamadım" dedi: ayrıntılı yol.
+        box.append(lessonView(lesson, { detail: true, onProgress: (p) => { if (p.finished) lessonRunFinish(lessonTopic, p); } }));
+      } }, h('summary', {}, '📖 Bu konunun anlatımı')) : null;
     if (!correct && !help) {
       const btns = [[true, 'Anladım'], [false, 'Anlamadım']].map(([v, label]) => h('button', { class: 'chip', 'aria-pressed': 'false', onclick: async (e) => {
         btns.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
@@ -3089,10 +3186,11 @@ async function viewTopicPractice() {
   const id = state.topicId;
   if (!id) return go('topics', 'replace'); // sayfa yenilendi: hangi konu olduğu bilinmiyor
   loading();
-  const [topic, status, items] = await Promise.all([
+  const [topic, status, items, lessons] = await Promise.all([
     q(sb.from('topics').select('id, subject, grade, name, sort, lgs_avg').eq('id', id).maybeSingle()),
     q(sb.from('topic_status').select('status, lesson, tutor_note, youtube_query').eq('student_id', sid()).eq('topic_id', id).maybeSingle()),
     q(sb.from('items').select('topic_id, track, step, state, due_date').eq('student_id', sid()).eq('topic_id', id)),
+    lessonIndex(),
   ]);
   if (!topic) return go('topics', 'replace');
   const covered = !!status && status.status !== 'not_taught';
@@ -3115,6 +3213,11 @@ async function viewTopicPractice() {
       h('h1', {}, topic.name),
       covered && review ? h('p', { class: 'small muted' }, review.due_date <= localDate()
         ? 'Bu konunun tekrar günü geldi; Bugün sayfasındaki konu tekrarında gelecek.' : `Sıradaki konu tekrarı: ${fmtDate(review.due_date)}`) : null),
+    // Ortak konu anlatımı (lesson.js): önce anlatım, sonra soru.
+    lessons.has(id) ? h('section', { class: 'card lesson-card' },
+      h('p', { class: 'label' }, 'Konu anlatımı'),
+      h('p', { class: 'small muted' }, 'Kısa kartlar ve küçük sorularla adım adım anlatım.'),
+      h('button', { class: 'block', onclick: () => openLesson(id) }, '📖 Anlatımı aç')) : null,
     !covered ? h('div', { class: 'card flat' }, h('p', { class: 'muted' }, 'Bu konu okulda henüz işlenmedi. İşlenince buradan çalışabilirsin.'))
       : h('section', { class: 'card task' },
         h('p', { class: 'label' }, 'Konu çalışması'),

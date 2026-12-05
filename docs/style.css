@@ -654,6 +654,43 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 @keyframes battle-pulse { to { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .battle-radar .battle-sweep, .battle-stars svg, .battle-pill.super, .battle-mother .battle-sway { animation: none; } .battle-banner.on { animation: none; } }
 
+/* Konu anlatımı (lesson.js): kartlar tek tek; ara sorular dokunarak (şık, hepsini işaretle, kutulara ayır, sırala, sayı yaz). */
+.lesson { gap: 12px; }
+.lesson-bar { height: 8px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+.lesson-bar > i { display: block; height: 100%; border-radius: 4px; background: var(--green); transition: width 0.4s ease; }
+.lesson-text { margin: 0; font-size: 1.1rem; line-height: 1.6; }
+.lesson-ask { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 2px dashed var(--rule); border-radius: 14px; }
+.lesson-ask.done { border-style: solid; border-color: var(--green); }
+.lesson-q { margin: 0; font-weight: 700; line-height: 1.45; }
+.lesson-ask-body { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.lesson-ask-body .choices { align-self: stretch; }
+.lesson-msg { margin: 0; padding: 8px 10px; border-radius: 10px; line-height: 1.45; }
+.lesson-msg.yes { background: var(--green-soft); color: var(--green); }
+.lesson-msg.no { background: var(--red-soft); color: var(--red); }
+.lesson-msg.shown { background: var(--card); border: 1px solid var(--rule); }
+.lesson-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lesson-chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; font-size: 1rem; }
+.lesson-chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.lesson-chip.right { border-color: var(--green); background: var(--green-soft); color: var(--ink); opacity: 1; }
+.lesson-now { display: flex; flex-direction: column; align-items: center; gap: 4px; align-self: stretch; min-height: 64px; }
+.lesson-item { padding: 8px 18px; border-radius: 22px; background: var(--ink); color: var(--paper); font-size: 1.15rem; font-weight: 700; animation: step-in 0.3s ease-out; }
+.lesson-buckets { display: flex; gap: 8px; align-self: stretch; }
+.lesson-bucket { flex: 1; min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 8px 4px; border-radius: 14px; border-width: 2px; }
+.lesson-bucket-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.lesson-placed { padding: 2px 8px; border-radius: 10px; background: var(--green-soft); color: var(--green); font-size: 0.85rem; font-weight: 600; }
+.lesson-ordered { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.lesson-ordered:empty { display: none; }
+.lesson-num { width: 120px; min-height: 44px; font-size: 1.2rem; text-align: center; }
+.lesson-num-row { align-items: center; }
+.lesson-brush p { margin: 6px 0 0; line-height: 1.55; }
+.lesson-end { align-items: center; text-align: center; gap: 6px; }
+.lesson-end h2 { margin: 0; }
+.lesson-inline > summary { cursor: pointer; font-weight: 600; }
+.lesson-inline > .lesson { margin-top: 10px; }
+.lesson .shake { animation: lesson-shake 0.35s; border-color: var(--red); }
+@keyframes lesson-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .lesson .shake, .lesson-item { animation: none; } .lesson-bar > i { transition: none; } }
+
 /* Adım adım çözüm (steps.js): adımlar tek tek açılır, şimdiki adım vurgulu; şekiller kartın genişliğinde. */
 .steps-open { align-self: flex-start; }
 .steps-box { gap: 8px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
