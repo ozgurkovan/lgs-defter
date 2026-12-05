@@ -1,0 +1,189 @@
+[
+  {
+    "id": "pa.g3.ela.writing-stories-with-dialogue",
+    "subject": "ela",
+    "grade": 3,
+    "name": "Writing stories with dialogue",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.3.M, CC.1.4.3.N, CC.1.4.3.O, CC.1.4.3.P: Pick the best opening, dialogue, describing details and time-order words for a story with a clear ending.",
+    "sort": 15,
+    "planned_start": "2026-10-21",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.words-for-time-and-place",
+    "subject": "ela",
+    "grade": 3,
+    "name": "Words for time and place",
+    "unit": "Vocabulary",
+    "kazanim": "PA CC.1.2.3.J, CC.1.3.3.J: Use grade-level words, including words that show time and place, like after, during, beneath and behind.",
+    "sort": 16,
+    "planned_start": "2026-11-04",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.how-illustrations-help",
+    "subject": "ela",
+    "grade": 3,
+    "name": "How illustrations add to a story",
+    "unit": "Reading Literature",
+    "kazanim": "PA CC.1.3.3.G: Explain how pictures in a story show the mood, setting or characters and add to the words.",
+    "sort": 17,
+    "planned_start": "2026-12-02",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.writing-to-inform",
+    "subject": "ela",
+    "grade": 3,
+    "name": "Writing to inform",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.3.A, CC.1.4.3.B, CC.1.4.3.C, CC.1.4.3.D: Pick the best introduction, facts and details, grouping and concluding sentence for a piece that explains a topic.",
+    "sort": 18,
+    "planned_start": "2026-12-16",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.sentences-and-paragraphs-connect",
+    "subject": "ela",
+    "grade": 3,
+    "name": "How sentences and paragraphs connect",
+    "unit": "Reading Informational Text",
+    "kazanim": "PA CC.1.2.3.H: Describe how sentences and paragraphs connect to support the author's points, such as comparison, cause/effect or first/second/third.",
+    "sort": 19,
+    "planned_start": "2027-01-27",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.words-and-sentences-for-effect",
+    "subject": "ela",
+    "grade": 3,
+    "name": "Choosing words and sentences for effect",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.3.E, CC.1.4.3.K, CC.1.4.3.Q: Choose words and different kinds of sentences that make writing clear and interesting.",
+    "sort": 20,
+    "planned_start": "2027-02-10",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.writing-opinions",
+    "subject": "ela",
+    "grade": 3,
+    "name": "Writing opinions with reasons",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.3.G, CC.1.4.3.H, CC.1.4.3.I, CC.1.4.3.J: Pick a clear opinion, reasons in a sensible order with linking words (because, therefore, for example) and a conclusion.",
+    "sort": 21,
+    "planned_start": "2027-03-03",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.ela.research-notes-sources",
+    "subject": "ela",
+    "grade": 3,
+    "name": "Research: notes and sources",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.3.V, CC.1.4.3.W, CC.1.4.3.S: Find information in sources, take short notes, sort facts into groups, and use text evidence to answer a research question.",
+    "sort": 22,
+    "planned_start": "2027-03-24",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.researching-the-past",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "Researching the past",
+    "unit": "History",
+    "kazanim": "PA 8.1.3.C: Choose and use history sources, like books, maps and photographs, to research a topic.",
+    "sort": 14,
+    "planned_start": "2026-10-14",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.fair-or-unfair-persuading",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "Fair or unfair? Persuading others",
+    "unit": "Civics and Government",
+    "kazanim": "PA 5.3.3.F, 5.3.3.G: Explain how an action can be fair or unfair and ways people try to persuade others.",
+    "sort": 15,
+    "planned_start": "2026-10-28",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.prices-and-local-economy",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "Prices and our local economy",
+    "unit": "Economics",
+    "kazanim": "PA 6.2.3.D, 6.2.3.G: Explain what a price is, why prices differ, and what makes our local economy special.",
+    "sort": 16,
+    "planned_start": "2026-11-10",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.local-laws-and-public-service",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "How local laws are made and who serves",
+    "unit": "Civics and Government",
+    "kazanim": "PA 5.3.3.B, 5.2.3.C: Explain how a community makes local laws and find ways people lead and serve at school and in the community.",
+    "sort": 17,
+    "planned_start": "2026-12-15",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.how-pennsylvania-changed",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "How Pennsylvania changed over time",
+    "unit": "History",
+    "kazanim": "PA 8.2.3.C, 8.2.3.D: Explain how Pennsylvania changed in industry, technology and government, and how groups worked together or disagreed.",
+    "sort": 18,
+    "planned_start": "2027-01-12",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.jobs-earnings-assets",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "Jobs, earnings and things we own",
+    "unit": "Economics",
+    "kazanim": "PA 6.5.3.B, 6.5.3.E: Explain why some jobs earn more than others and tell tangible things (a bike) from intangible ones (a skill).",
+    "sort": 19,
+    "planned_start": "2027-01-26",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.businesses-banks-government",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "Businesses, banks and government in our economy",
+    "unit": "Economics",
+    "kazanim": "PA 6.2.3.F, 6.3.3.B: Name private businesses and banks in our community and give examples of how local government takes part in the economy.",
+    "sort": 20,
+    "planned_start": "2027-03-30",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.us-history-change-cooperation",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "Change and cooperation in US history",
+    "unit": "History",
+    "kazanim": "PA 8.3.3.C, 8.3.3.D: Explain how life in the US changed over time and how groups cooperated or came into conflict.",
+    "sort": 21,
+    "planned_start": "2027-04-20",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g3.sosyal.world-treasures-cooperation",
+    "subject": "sosyal",
+    "grade": 3,
+    "name": "World treasures and working together",
+    "unit": "History",
+    "kazanim": "PA 8.4.3.B, 8.4.3.D: Explain why famous artifacts and sites matter to people around the world and how groups and nations work together or disagree.",
+    "sort": 22,
+    "planned_start": "2027-04-20",
+    "curriculum": "us-pa"
+  }
+]

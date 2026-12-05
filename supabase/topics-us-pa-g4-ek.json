@@ -1,0 +1,189 @@
+[
+  {
+    "id": "pa.g4.ela.writing-stories-details",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Writing stories with dialogue and details",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.4.M, CC.1.4.4.N, CC.1.4.4.O, CC.1.4.4.P: Pick the best opening, dialogue, sensory details and transitions for a story with a strong ending.",
+    "sort": 15,
+    "planned_start": "2026-10-28",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.what-happened-and-why",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Explaining what happened and why",
+    "unit": "Reading Informational Text",
+    "kazanim": "PA CC.1.2.4.C: Explain events, steps or ideas in a history or science text, including what happened and why, using details from the text.",
+    "sort": 16,
+    "planned_start": "2026-12-08",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.writing-to-inform",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Writing to inform",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.4.A, CC.1.4.4.B, CC.1.4.4.C, CC.1.4.4.D: Pick the best introduction, facts and examples, sections and concluding statement for a piece that explains a topic.",
+    "sort": 17,
+    "planned_start": "2027-01-05",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.charts-diagrams-timelines",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Charts, diagrams and timelines",
+    "unit": "Reading Informational Text",
+    "kazanim": "PA CC.1.2.4.G, CC.1.3.4.G: Explain what charts, diagrams and timelines add to a text, and connect a story to its illustrated or spoken version.",
+    "sort": 18,
+    "planned_start": "2027-02-23",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.combining-two-texts",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Putting together information from two texts",
+    "unit": "Reading Informational Text",
+    "kazanim": "PA CC.1.2.4.I: Combine information from two texts on the same topic to write or speak about it.",
+    "sort": 19,
+    "planned_start": "2027-03-16",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.writing-opinions",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Writing opinions with reasons",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.4.G, CC.1.4.4.H, CC.1.4.4.I, CC.1.4.4.J: Pick a clear opinion, reasons backed by facts, linking words (for instance, in addition) and a concluding statement.",
+    "sort": 20,
+    "planned_start": "2027-03-16",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.precise-words-when-you-write",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Choosing precise words when you write",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.4.E, CC.1.4.4.K, CC.1.4.4.Q: Choose exact words and topic words that make writing clear.",
+    "sort": 21,
+    "planned_start": "2027-04-06",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.ela.research-notes-sources",
+    "subject": "ela",
+    "grade": 4,
+    "name": "Research: notes and sources",
+    "unit": "Writing",
+    "kazanim": "PA CC.1.4.4.V, CC.1.4.4.W, CC.1.4.4.S: Gather information, take notes, sort it into groups, list sources, and use text evidence in research.",
+    "sort": 22,
+    "planned_start": "2027-04-27",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.facts-opinions-research",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Facts, opinions and research questions",
+    "unit": "History",
+    "kazanim": "PA 8.1.4.B, 8.1.4.C: Tell facts from opinions in sources about the past and choose good research questions about a topic.",
+    "sort": 14,
+    "planned_start": "2026-09-02",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.rules-and-laws",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Rules and laws at school and in the state",
+    "unit": "Civics and Government",
+    "kazanim": "PA 5.1.4.A, 5.1.4.B: Explain school rules and their consequences, and the rules and laws of the classroom, community and state.",
+    "sort": 15,
+    "planned_start": "2026-09-16",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.ads-and-incentives",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Ads and incentives",
+    "unit": "Economics",
+    "kazanim": "PA 6.2.4.C: Compare money and non-money incentives that ads use, like sales, prizes and famous faces.",
+    "sort": 16,
+    "planned_start": "2026-12-15",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.economic-systems-division-of-labor",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Economic systems and dividing up work",
+    "unit": "Economics",
+    "kazanim": "PA 6.2.4.G, 6.4.4.A: Explain the three questions every economy answers (what, how, for whom) and why people specialize and divide work.",
+    "sort": 17,
+    "planned_start": "2026-12-15",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.local-state-government-services",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Services from local and state government",
+    "unit": "Civics and Government",
+    "kazanim": "PA 5.3.4.C: Identify services that local and state governments provide, like roads, parks, police and schools.",
+    "sort": 18,
+    "planned_start": "2027-01-12",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.views-conflicts-persuading",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Different views, conflicts and persuading others",
+    "unit": "Civics and Government",
+    "kazanim": "PA 5.2.4.B, 5.3.4.F, 5.3.4.G: Describe causes of conflict and ways to solve it, how different views can cause conflict, and ways people influence others.",
+    "sort": 19,
+    "planned_start": "2027-02-16",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.us-history-groups-change",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Groups and change in US history",
+    "unit": "History",
+    "kazanim": "PA 8.3.4.A, 8.3.4.C, 8.3.4.D: Compare groups in US history, how life changed over time, and how groups cooperated or came into conflict.",
+    "sort": 20,
+    "planned_start": "2027-03-30",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.local-businesses-and-banks",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Why businesses open and close",
+    "unit": "Economics",
+    "kazanim": "PA 6.2.4.E, 6.2.4.F: Explain why local businesses open and close and the role of a private institution like a bank in the community.",
+    "sort": 21,
+    "planned_start": "2027-04-20",
+    "curriculum": "us-pa"
+  },
+  {
+    "id": "pa.g4.sosyal.world-history-cultures-sites",
+    "subject": "sosyal",
+    "grade": 4,
+    "name": "Cultures and famous sites in world history",
+    "unit": "History",
+    "kazanim": "PA 8.4.4.A, 8.4.4.B, 8.4.4.C, 8.4.4.D: Compare groups and cultures in world history, famous documents and sites, and how people changed, cooperated and came into conflict.",
+    "sort": 22,
+    "planned_start": "2027-04-20",
+    "curriculum": "us-pa"
+  }
+]
