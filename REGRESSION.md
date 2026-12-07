@@ -272,6 +272,25 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   deneme, fotoğraf yükleme, kelime kartları, klavye dersleri ve Kelime roketi, asker ya da balerin kahraman), her birinde
   çocuğun ekranında ne olduğu: hangisi oyun, ne kadar sürer, uzaylı savaşında kimsenin ölmediği, gerçek silah ve kan
   olmadığı, çocuğa reklam ve satın alma teklifi gösterilmediği. "Kilidi aç" penceresi de karta gönderir. [A]
+- **BİLSEM sözlü çalışma** (velinin isteği, 2026-12-07: "yazılıyı geçmişti ama sözlüyü bir türlü geçemiyor"; "Veli kısmına
+  sözel kısmı eklersen, ve bunu veli açabilsin"; "BİLSEM'i açtığında bu bölümler görünsün"; `supabase/bilsem-oral.sql`,
+  `docs/oral.js`): Günlük plan'da BİLSEM kutusu işaretliyken altında "Sözlü çalışma (veliyle)" kutusu görünür; BİLSEM
+  kapalıyken gizlidir. Açıp kaydedince velinin Rapor sayfasının üstüne "BİLSEM sözlü çalışma" kartı gelir ("Aç"), ayar
+  satırında "Sözlü çalışmayı aç" düğmesi çıkar. Sayfa yalnızca velide (öğrenci ve öğretmende yok; çocuğun ekranında hiçbir
+  şey değişmez): bir çalışma 12 soru, sayı tekrarıyla başlar; türler: benzerlik, kelime açıklama, neden soruları, farklı
+  olan ve nedeni, sözel benzetme, anlatma, sayı tekrarı, tersten sayı, kelime tekrarı. Her soruda sesli okunacak yazı,
+  "iyi bir cevap" ve veliye ipucu; veli "Tam cümleyle anlattı / Kısa cevap verdi / Bugün olmadı" der (dizilerde "Doğru
+  tekrar etti / Bugün olmadı"), "Bu soruyu geç" kayıt yazmaz. Önce hiç sorulmamış soru gelir. Diziler sınıfa göre başlar,
+  doğru oldukça bir uzar, olmayınca bir kısalır. "Son 14 gün" özeti türlere göre; en çok kısa kestiği tür yazılır. Son 7
+  günde aileden olmayan bir yetişkinle yapılmadıysa hatırlatma. Sorular bize aittir, gerçek test maddesi konulmaz.
+  Kapatınca kart ve düğme gider, cevaplar silinmez. Öğrenci ayarı değiştiremez, cevapları okuyamaz.
+  [O] yetki (`test-bilsem-oral.sql`), banka ve çalışma kurulumu (`tools/test-oral.mjs`), [A] ayar kutusu ve sayfa (ui-smoke).
+- **BİLSEM bedava planda günde 10 soru** (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli olsun";
+  `plan_caps.bilsem_day`): bedava planda çocuğa günde en çok 10 BİLSEM sorusu gelir, okul sorularının 20'lik sınırından
+  ayrı sayılır (BİLSEM soruları 20'ye sayılmaz, 20 dolunca kesilmez); BİLSEM konu çalışması da aynı 10'a dahildir. Veli
+  daha büyük sayı yazabilir: ayar saklanır, kutunun altında "Bedava planda çocuğa günde en çok 10 BİLSEM sorusu gelir…"
+  notu çıkar. Sözlü çalışma da bedavada günde 10 soru; dolunca "Bugünlük bu kadar". Aile ve hediye planında sınır yok.
+  [O] `tools/test-plan.mjs`, `test-bilsem-oral.sql`.
 - **BİLSEM alıştırmaları** (velinin isteği, 2026-12-07: "Bilsem alıştırma bölümü hazırlayacağız, LGS tarzı olacak… veli
   portalından açılıp kapatılabilecek"; "benzerlerini yapalım yine, diğer çocuklar da kullanabilsin"; `supabase/bilsem.sql`):
   velinin Günlük planında "BİLSEM alıştırmaları" kutusu ve günlük soru sayısı (en çok 120), yalnızca Türkiye'de 1-3. sınıftaki
@@ -994,6 +1013,10 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   soramaz; bedava hesap fotoğraf yüklemesi ve kitap açamaz; aile planında ayda 6 kâğıt deneme ve 2 yeni kitap, fazlası
   reddedilir, soru fotoğrafı serbest; hediye abonelikte sınır yok. "Kilidi aç" isteğini yalnızca veli bırakır, yalnız kendi
   isteğini görür; çocuk bırakamaz.
+- Soruların değişiklik günlüğü (`test-question-audit.sql`; velinin isteği, 2026-12-07): sorulardaki her ekleme, güncelleme,
+  kapatma ve silme `question_changes` tablosuna yazılır (güncellemede eski hal ve değişen sütunlar); içerik değişmeyen
+  güncelleme yazılmaz; günlük değiştirilemez, silinemez, boşaltılamaz; uygulama kullanıcıları günlüğü okuyamaz ve sorulara
+  yazma izni taşımaz. `node tools/question-manifest.mjs check` veritabanını depodaki özet listesiyle karşılaştırır.
 - Aile dışından biri hiçbir şey görmez.
 - Test araçları şifresiz giriş bağlantısını yalnızca test hesaplarına üretir (IrfTest, test4.sinif, Test Veli, Test Öğretmen).
   Başka bir ad ya da adres verilirse durur, Supabase'e hiç gitmez; hesap açılmaz.

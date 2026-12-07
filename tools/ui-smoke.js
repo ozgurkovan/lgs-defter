@@ -931,6 +931,21 @@
         !!bRow && !!bBox && bRow.hidden === !bOk && bBox.checked === (bilsemPerDay(state.student) > 0)
           && studentSubjects(state.student).includes('bilsem') === (bilsemPerDay(state.student) > 0),
         `${state.student.grade}. sınıf, satır ${bRow ? (bRow.hidden ? 'gizli' : 'görünür') : 'yok'}, günde ${bilsemPerDay(state.student)}`);
+      // Sözlü çalışma (velinin isteği, 2026-12-07: "BİLSEM'i açtığında bu bölümler görünsün… sözlü kısmı da veli tarafından
+      // açılıp kapatılabilsin"): kutu BİLSEM kutusu işaretliyken görünür (kaydedilmez); kapalı çocukta rapor kartı yok,
+      // sayfa "kapalı" der.
+      const oRow = document.querySelector('.oral-setting'), oBox = document.querySelector('input[aria-label="Sözlü çalışma açık"]');
+      const flip = (v) => { bBox.checked = v; bBox.dispatchEvent(new Event('change')); return oRow ? !oRow.hidden : null; };
+      const bWas = !!bBox?.checked, oShown = bBox ? flip(true) : null, oHid = bBox ? flip(false) : null;
+      if (bBox) flip(bWas);
+      check('Günlük plan: sözlü çalışma kutusu BİLSEM kutusu işaretliyken görünür, değilken gizli; sözlü çalışma kapalı çocukta rapor kartı yok',
+        !!oBox && oShown === true && oHid === false && (oralOn(state.student) || oralCard() === null),
+        `kutu ${oBox ? 'var' : 'yok'}, işaretliyken ${oShown}, değilken ${oHid}, sözlü ${oralOn(state.student) ? 'açık' : 'kapalı'}`);
+      go('sozlu'); await settle();
+      let oPage = null;
+      for (let i = 0; i < 30 && !(oPage = document.querySelector(oralOn(state.student) ? '.oral-start' : '.oral-off')); i++) await wait(150);
+      check('Sözlü çalışma sayfası: kapalı çocukta "kapalı" kartı, açık çocukta başlangıç kartı', state.tab === 'sozlu' && !!oPage, state.tab);
+      go('settings'); await settle();
     }
 
     // Aile: kelime kartları açık çocuğun kahramanının görünüşü açılır, seçim önizlemeyi değiştirir (kaydedilmez).

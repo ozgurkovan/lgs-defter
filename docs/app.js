@@ -76,6 +76,8 @@ const US_SUBJECTS = ['ela', 'matematik', 'fen', 'sosyal'];
 // gibi davranır: günlük hakkı, konu tekrarı, hata tekrarı, rapor. Kapatınca hiçbir şey silinmez, yalnızca soru gelmez.
 const BILSEM_MAX = 120;
 const bilsemAllowed = (p) => studentCurriculum(p) === 'tr' && (p?.grade || 8) <= 3;
+// Sözlü çalışma: BİLSEM açıkken velinin ayrıca açtığı bölüm (profiles.bilsem_oral; oral.js). Öğrenci değiştiremez.
+const oralOn = (p) => bilsemPerDay(p) > 0 && p?.bilsem_oral === true;
 const bilsemPerDay = (p) => (bilsemAllowed(p) ? Math.min(BILSEM_MAX, Math.max(0, Math.round(+p?.daily_by_subject?.bilsem || 0))) : 0);
 function studentSubjects(p) {
   if (typeof isUsCurriculum === 'function' && isUsCurriculum(p)) return US_SUBJECTS;
@@ -564,7 +566,7 @@ const rootTab = () => (state.profile?.role === 'student' ? 'home' : state.studen
 const allowedTabs = () => (state.profile?.role === 'student'
   ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti']
   : ['report', 'questions', 'topics', 'upload', 'ask', 'book', 'settings', 'together', 'cikti', // ask: veli de çocuğunun yapamadığı soruları yükler
-    ...(state.profile?.role === 'parent' ? ['feedback'] : [])]); // feedback: "Bize yazın" yalnızca velide
+    ...(state.profile?.role === 'parent' ? ['feedback', 'sozlu'] : [])]); // feedback: "Bize yazın", sozlu: BİLSEM sözlü çalışma; yalnızca velide
 function goBack() {
   if (navDepth() > 0) history.back();
   else go(rootTab(), 'replace');
@@ -630,6 +632,7 @@ function go(tab, how = 'push') {
     hero: viewHero, // kahramanı besleme: feed.js
     cikti: viewExport, // yapamadığı soruları yazdırma ve Excel'e aktarma: export.js
     feedback: viewFeedback, // veli: bize yazın
+    sozlu: viewOral, // veli: BİLSEM sözlü çalışma (oral.js)
   };
   Promise.resolve((views[tab] || viewHome)()).catch((e) => render(failBox(e)));
   return true;
@@ -1166,6 +1169,10 @@ async function viewHome() {
   // kalan hak ek çalışmayla dolar. Kitap soruları ve öğrencinin kendi seçtiği konu çalışması bu sayılara girmez
   // (o gün konu çalıştı diye günü gelen tekrarlar ertelenmesin).
   const { plan, holiday, factor: holidayX } = dailyPlanToday(state.student); // tatilde katlanır
+  // Bedava planda BİLSEM günde en çok bilsem_day soru (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli
+  // olsun"); okul sorularının günlük sınırından ayrı sayılır (plan.js).
+  const planNow = await planInfo();
+  if (planNow.bilsem_day != null && plan.bilsem > planNow.bilsem_day) plan.bilsem = planNow.bilsem_day;
   const dailyTarget = planTotal(plan);
   const remaining = { ...plan };
   const planCount = todayCount.filter((r) => r.track !== 'book' && r.track !== 'practice' && r.track !== 'check'); // check: velinin benzer soru denemesi
@@ -1185,11 +1192,12 @@ async function viewHome() {
   const dueNow = mistake.entries.length + topic.entries.length;
   const extra = await buildExtra(remaining, [...mistake.entries, ...topic.entries].map((e) => e.question.id));
   // Bedava planda günde 20 soru (plan.js): önce hata tekrarı, sonra konu tekrarı, ek çalışma, kitap soruları sığar.
-  const planNow = await planInfo();
+  // BİLSEM soruları bu sınıra sayılmaz, kesilmez: kendi günlük sayısı yukarıda sınırlandı.
   const planLeft = planDailyLeft(planNow, planCounted(todayCount));
   if (planLeft !== Infinity) {
     const secs = (list) => list.reduce((n, e) => n + maxSeconds(e.question.subject) + 15, 0);
-    const [m, t, x, ...bk] = planTrim([mistake.entries, topic.entries, extra.entries, ...bookWork.map((w) => w.entries)], planLeft);
+    const [m, t, x, ...bk] = planTrim([mistake.entries, topic.entries, extra.entries, ...bookWork.map((w) => w.entries)], planLeft,
+      (e) => e.question?.subject === 'bilsem');
     [[mistake, m], [topic, t], [extra, x]].forEach(([s, list]) => { if (list.length < s.entries.length) { s.entries = list; s.seconds = secs(list); } });
     bookWork.forEach((w, i) => { if (bk[i].length < w.entries.length) { w.entries = bk[i]; w.capped = true; } });
   }
@@ -3225,7 +3233,7 @@ async function viewTopicPractice() {
   const practice = covered ? await buildPractice(topic) : { entries: [], seconds: 0, fresh: 0 };
   // Bedava planın günlük sınırı konu çalışmasını da kapsar (plan.js).
   const planNow = await planInfo();
-  const planLeft = practice.entries.length ? await planLeftToday(planNow) : Infinity;
+  const planLeft = practice.entries.length ? await planLeftToday(planNow, topic.subject === 'bilsem') : Infinity; // BİLSEM'in kendi günlük hakkı var
   const planFull = planLeft <= 0;
   if (planLeft < practice.entries.length) {
     [practice.entries] = planTrim([practice.entries], planLeft);
@@ -3255,7 +3263,7 @@ async function viewTopicPractice() {
                : 'Daha önce doğru yaptığın sorular geliyor; bu konunun yeni soruları günlük tekrarların için ayrıldı. ')
                + 'Yalnızca bu konudan sorular gelir; yanlış yaptıkların hata tekrarına girer.'),
              h('button', { class: 'primary block', onclick: () => runSession('practice', practice, 'konu') }, `Bu konudan ${n} soru çöz`)]
-          : planFull ? h('p', { class: 'muted quota-line' }, `Bugünlük bu kadar: ${planNow.daily_questions} sorunu çözdün. Yarın yenileri gelecek.`)
+          : planFull ? h('p', { class: 'muted quota-line' }, `Bugünlük bu kadar: ${topic.subject === 'bilsem' ? planNow.bilsem_day : planNow.daily_questions} sorunu çözdün. Yarın yenileri gelecek.`)
             : h('p', { class: 'muted' }, 'Bu konunun soruları şimdilik günlük tekrarların için ayrıldı. Yeni sorular hazırlanıyor; birkaç saat sonra tekrar bak.')),
     // Özel ders notu veli ve öğretmene (velinin isteği, 2026-11-11): eksik konu kapansa da durur.
     status?.tutor_note && isParentView() ? h('details', { class: 'card' }, h('summary', {}, '📝 Özel ders notu'), h('div', { class: 'note teacher', style: 'margin-top: 8px' }, status.tutor_note)) : null,
@@ -4671,6 +4679,31 @@ function planSection(p) {
         + 'kapatınca çocuğun geçmişi silinmez, yalnızca yeni soru gelmez. Çocuk bu ayarı değiştiremez.', '1px');
     bilsemRow.classList.add('bilsem-setting');
     if (!bilsemAllowed(p)) bilsemRow.hidden = true;
+    // Bedava planda BİLSEM günde en çok bilsem_day soru (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli
+    // olsun"): veli daha büyük sayı yazabilir, ayar saklanır; çocuğa sınır kadar gelir.
+    const bilsemCap = planNow.bilsem_day;
+    const bilsemBox = bilsemRow.querySelector('input[type=checkbox]'), bilsemInput = bilsemRow.querySelector('input[type=number]');
+    const bilsemCapNote = h('p', { class: 'note small quota-line bilsem-cap', hidden: true },
+      t(`Bedava planda çocuğa günde en çok ${bilsemCap} BİLSEM sorusu gelir (okul sorularından ayrı); sözlü çalışma da günde ${bilsemCap} soru. Bu ayar saklanır; aile planında geçerli olur.`));
+    // Sözlü çalışma (velinin isteği, 2026-12-07: "Veli kısmına sözel kısmı eklersen, ve bunu veli açabilsin"; "BİLSEM'i
+    // açtığında bu bölümler görünsün"): BİLSEM açıkken görünür, veli ayrıca açıp kapatır (oral.js). Çocuğun ekranında yok.
+    const oralBox = h('input', { type: 'checkbox', checked: oralOn(p) || null, 'aria-label': 'Sözlü çalışma açık' });
+    const oralOpen = h('button', { class: 'ghost small oral-open', onclick: () => go('sozlu') }, '🗣️ Sözlü çalışmayı aç');
+    const oralRow = h('div', { class: 'stack oral-setting', style: 'gap: 4px; padding: 6px 0 0 26px' },
+      h('label', { class: 'row' }, oralBox, h('b', {}, 'Sözlü çalışma (veliyle)')),
+      h('p', { class: 'small muted' }, 'BİLSEM\'in ikinci aşaması yüz yüze yapılır: çocuk cevabını sesli anlatır. Açınca velinin Rapor sayfasına "Sözlü çalışma" kartı gelir: '
+        + 'soruyu siz sesli okursunuz, çocuk ekrana bakmadan sesli cevaplar, siz cevabın nasıl olduğunu işaretlersiniz. Günde 10-15 dakika. '
+        + 'Sorular bize aittir, gerçek test sorusu değildir. Çocuğun ekranında bir şey değişmez.'),
+      oralOpen);
+    bilsemRow.append(bilsemCapNote, oralRow);
+    const paintBilsem = () => {
+      oralRow.hidden = !bilsemBox.checked;
+      oralOpen.hidden = !oralOn(p); // kaydedilmiş ayara göre: önce Kaydet
+      bilsemCapNote.hidden = !(bilsemCap != null && bilsemBox.checked && ((+bilsemInput.value || 0) > bilsemCap || oralBox.checked));
+    };
+    [bilsemBox, oralBox].forEach((el) => el.addEventListener('change', paintBilsem));
+    bilsemInput.addEventListener('input', paintBilsem);
+    paintBilsem();
     // Bedava planda kapalı özelliklerin ayarları kapalı bir bölümde durur (velinin isteği, 2026-11-30: "çocuğun erişimi
     // yok ama ayarları veli panelinde var… bir div'in içinde gizli kalır, veli açmaya çalıştığında: bu özellik çocuğunda
     // açık olmadığı için şimdi ayarlayabilirsin ama sonra özellik açıldığında uygulanacak, demeliyiz"). Veli açıp
@@ -4693,6 +4726,7 @@ function planSection(p) {
       if (bilsemAllowed(p)) by.bilsem = bilsemRow.value();
       else if (p.daily_by_subject?.bilsem !== undefined) by.bilsem = p.daily_by_subject.bilsem; // sınıfı büyüyen çocukta ayar saklı kalır
       const upd = { daily_by_subject: by, daily_questions: planTotal(by), daily_words: wordsRow.value(), daily_typing: typingRow.value(), ...holidayRow.value(), ...feedRow.value(), ...armyRow.value(), ...gamesRow.value() };
+      if (bilsemAllowed(p) && oralBox.checked !== (p.bilsem_oral === true)) upd.bilsem_oral = oralBox.checked; // yalnızca değiştiyse
       save.disabled = true;
       try { await q(sb.from('profiles').update(upd).eq('id', p.id)); } catch (e) { save.disabled = false; return toast('Kaydedilemedi, tekrar dene.'); }
       save.disabled = false;
@@ -4700,6 +4734,8 @@ function planSection(p) {
       // BİLSEM açıldıysa sınıfının BİLSEM konuları takibe girer (ilk tekrarlar 4 güne yayılır). Olmazsa ayar durur, uyarır.
       try { await bilsemActivate(p); } catch (e) { toast('BİLSEM konuları açılamadı; Kaydet\'e bir daha bas.'); }
       bilsemRow.show(bilsemPerDay(p));
+      oralBox.checked = p.bilsem_oral === true;
+      paintBilsem();
       subjects.forEach((s) => { inputs[s].value = by[s]; });
       wordsRow.show(upd.daily_words);
       typingRow.show(upd.daily_typing);
@@ -5933,6 +5969,8 @@ async function viewReport() {
         : h('p', { class: 'muted' }, `${state.student.grade}. sınıf · pratik`)),
     // Sekmeler başlığın hemen altında (velinin isteği, 2026-11-16: "en üste getir, görünmüyor altlarda"), seçili sekmenin
     // bölümleri hemen sekmelerin altında; aralarında başka kart yok.
+    // BİLSEM sözlü çalışma açıksa velinin kartı (oral.js); kapalıysa hiçbir şey.
+    oralCard(),
     tabs.bar,
     tabs.body);
 }

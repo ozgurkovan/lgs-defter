@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(root, 'docs', 'plan.js'), 'utf8');
 const pure = src.slice(src.indexOf('/* Plan: saf kısım */'), src.indexOf('/* Plan: ekran */'));
-const T = new Function(pure + '\nreturn { PLAN_OPEN, planNorm, planCounted, planDailyLeft, planTrim, planExamWait, planAddDays, planPaperLeft, planBooksLeft, planQuestionLeft, planQueued, planAllows, heroGamesOn, typingGameOn };')();
+const T = new Function(pure + '\nreturn { PLAN_OPEN, planNorm, planCounted, planDailyLeft, planTrim, planExamWait, planAddDays, planPaperLeft, planBooksLeft, planQuestionLeft, planQueued, planAllows, heroGamesOn, typingGameOn, planBilsemDone, planBilsemLeft };')();
 
 let fails = 0;
 const check = (label, cond, info) => { if (!cond) fails++; console.log(`${cond ? 'OK  ' : 'FAIL'} ${label}${info !== undefined ? '  ' + info : ''}`); };
@@ -79,5 +79,21 @@ check('özellikler: bedavada kelime kartları, klavye ve asker kahraman kapalı;
 check('oyun ayarları: boş ya da true açık, yalnızca false kapalı (kahramanın oyunları ve Kelime roketi ayrı ayrı)',
   T.heroGamesOn({}) && T.heroGamesOn({ hero_games: null }) && T.heroGamesOn({ hero_games: true }) && !T.heroGamesOn({ hero_games: false })
   && T.typingGameOn({}) && !T.typingGameOn({ typing_game: false }) && T.typingGameOn({ hero_games: false }) && T.heroGamesOn(null));
+
+// BİLSEM'in kendi günlük sınırı (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli olsun").
+const bq = (track, subject) => ({ track, questions: { subject } });
+const mixRows = [bq('topic', 'bilsem'), bq('extra', 'bilsem'), bq('check', 'bilsem'), bq('topic', 'matematik'), bq('mistake', 'turkce')];
+check('BİLSEM sınırı: bedavada günde 10 (alanı tanımayan eski veritabanında da), ücretli ve hediyede yok; BİLSEM cevapları okul sınırına sayılmaz, kendi sayımı ayrı',
+  FREE.bilsem_day === 10 && T.planNorm({ plan: 'free', bilsem_day: 15 }).bilsem_day === 15 && PAID.bilsem_day === null && GIFT.bilsem_day === null
+  && T.planNorm(null).bilsem_day === null && T.planNorm({ plan: 'family', bilsem_day: null }).bilsem_day === null
+  && T.planCounted(mixRows) === 2 && T.planBilsemDone(mixRows) === 2 && T.planBilsemLeft(FREE, 2) === 8 && T.planBilsemLeft(FREE, 14) === 0
+  && T.planBilsemLeft(PAID, 99) === Infinity, `${T.planCounted(mixRows)}/${T.planBilsemDone(mixRows)}`);
+const be = (id, subject, last) => ({ item: item(id), question: { id: id + Math.random(), subject }, last });
+const mixed = [be('s1', 'matematik', false), be('b1', 'bilsem', false), be('s1', 'matematik', false), be('b1', 'bilsem', true), be('s1', 'matematik', true), be('s2', 'turkce', true)];
+const [mx] = T.planTrim([mixed], 2, (e) => e.question.subject === 'bilsem');
+check('kesme: BİLSEM soruları hakka sayılmaz ve kesilmez; kesilen okul maddesinin kalan son sorusu maddeyi kapatır',
+  mx.length === 4 && mx.filter((e) => e.question.subject === 'bilsem').length === 2 && mx[2].question.subject === 'matematik' && mx[2].last === true
+  && mx[3].last === true && T.planTrim([mixed], 4, (e) => e.question.subject === 'bilsem')[0] === mixed
+  && T.planTrim([mixed], 0, (e) => e.question.subject === 'bilsem')[0].length === 2, JSON.stringify(mx.map((e) => e.question.subject[0] + (e.last ? '!' : ''))));
 
 process.exit(fails ? 1 : 0);

@@ -6,7 +6,9 @@
 --                 process_day fotoğraf işler (velinin isteği, 2026-11-25: "işleyeceğimiz soru sayısı belli olsun; onlar
 --                 yükleme yapabilir ama biz işlemeyiz, onlarınki sıraya girer"); 0 yapılırsa bedava işleme durur;
 --                 yabancı dil (kelime kartları), klavye dersleri ve oyunu, asker / balerin kahraman kapalı (velinin
---                 isteği, 2026-11-22: "yabancı dil ve klavye, klavye oyununu da paralıya bağlayalım, savaşçı askeri de")
+--                 isteği, 2026-11-22: "yabancı dil ve klavye, klavye oyununu da paralıya bağlayalım, savaşçı askeri de");
+--                 BİLSEM alıştırmaları günde bilsem_day (10) soru, okul sorularının 20'sinden ayrı sayılır; sözlü
+--                 çalışma da günde o kadar (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli olsun")
 --   aile planı  : soru ve deneme sınırı yok; ayda 6 kâğıt deneme ve 2 yeni kitap yüklenir, soru fotoğrafı serbest;
 --                 kelime kartları, klavye ve asker kahraman açık (velinin Günlük plan ayarına göre)
 --   hediye      : (subscriptions.source = 'gift'; aile ve yakınlar) hiçbir sınır yok
@@ -38,11 +40,11 @@ create or replace function public.plan_caps(uid uuid) returns jsonb
 language sql stable security definer set search_path to 'public' as $$
   select case
     when src is null then jsonb_build_object('plan', 'free', 'gift', false, 'daily_questions', 20, 'exams_week', 1,
-      'uploads', false, 'question_week', 10, 'process_day', 200, 'paper_month', 1, 'books_month', 0, 'words', false, 'typing', false, 'army', false)
+      'uploads', false, 'question_week', 10, 'process_day', 200, 'paper_month', 1, 'books_month', 0, 'words', false, 'typing', false, 'army', false, 'bilsem_day', 10)
     when src = 'gift' then jsonb_build_object('plan', 'family', 'gift', true, 'daily_questions', null, 'exams_week', null,
-      'uploads', true, 'question_week', null, 'process_day', null, 'paper_month', null, 'books_month', null, 'words', true, 'typing', true, 'army', true)
+      'uploads', true, 'question_week', null, 'process_day', null, 'paper_month', null, 'books_month', null, 'words', true, 'typing', true, 'army', true, 'bilsem_day', null)
     else jsonb_build_object('plan', 'family', 'gift', false, 'daily_questions', null, 'exams_week', null,
-      'uploads', true, 'question_week', null, 'process_day', null, 'paper_month', 6, 'books_month', 2, 'words', true, 'typing', true, 'army', true)
+      'uploads', true, 'question_week', null, 'process_day', null, 'paper_month', 6, 'books_month', 2, 'words', true, 'typing', true, 'army', true, 'bilsem_day', null)
   end
   from (select public.plan_source(uid) as src) x;
 $$;

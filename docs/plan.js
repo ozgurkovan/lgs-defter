@@ -7,7 +7,7 @@
    okunamazsa hiçbir şey kısıtlanmaz. Çocuğa teklif gösterilmez: yalnızca "bugünlük bu kadar"; "Kilidi aç" yalnızca velide. */
 
 /* Plan: saf kısım */
-const PLAN_OPEN = { plan: 'family', gift: true, daily_questions: null, exams_week: null, uploads: true, question_week: null, question_used: 0, process_day: null, paper_month: null, books_month: null, paper_used: 0, books_used: 0, requested_at: null, words: true, typing: true, army: true };
+const PLAN_OPEN = { plan: 'family', gift: true, daily_questions: null, exams_week: null, uploads: true, question_week: null, question_used: 0, process_day: null, paper_month: null, books_month: null, paper_used: 0, books_used: 0, requested_at: null, words: true, typing: true, army: true, bilsem_day: null };
 const PLAN_PRICE = 'ayda 10 dolar';
 // Veritabanından gelen satırı tamamlar; satır yoksa (okunamadı, işlev henüz yok) sınırsız sayılır.
 function planNorm(raw) {
@@ -25,23 +25,38 @@ function planNorm(raw) {
     paper_used: num(raw.paper_used) || 0, books_used: num(raw.books_used) || 0, requested_at: raw.requested_at || null,
     // Aile planına bağlı özellikler: yabancı dil (kelime kartları), klavye dersleri ve oyunu, asker / balerin kahraman.
     words: raw.words !== false, typing: raw.typing !== false, army: raw.army !== false,
+    // BİLSEM alıştırmalarının günlük sınırı (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli olsun"):
+    // okul sorularının sınırından ayrı sayılır; sözlü çalışma da günde bu kadar. Alanı tanımayan eski veritabanında bedavada 10.
+    bilsem_day: 'bilsem_day' in raw ? num(raw.bilsem_day) : (raw.plan === 'free' ? 10 : null),
   };
 }
-// Günlük sınıra sayılan cevaplar: velinin/öğretmenin denemesi (check) ve uygulamadaki deneme (ayrı sınırı var) sayılmaz.
-const planCounted = (rows) => (rows || []).filter((r) => r && r.track !== 'check' && r.track !== 'deneme').length;
+const planIsBilsem = (r) => r?.questions?.subject === 'bilsem';
+// Günlük sınıra sayılan cevaplar: velinin/öğretmenin denemesi (check) ve uygulamadaki deneme (ayrı sınırı var) sayılmaz;
+// BİLSEM soruları da sayılmaz (kendi sınırı var: planBilsemLeft).
+const planCounted = (rows) => (rows || []).filter((r) => r && r.track !== 'check' && r.track !== 'deneme' && !planIsBilsem(r)).length;
+// Bugün çözdüğü BİLSEM soruları (velinin denemesi sayılmaz) ve kalan BİLSEM hakkı; sınır yoksa Infinity.
+const planBilsemDone = (rows) => (rows || []).filter((r) => r && r.track !== 'check' && planIsBilsem(r)).length;
+const planBilsemLeft = (info, done) => (info?.bilsem_day == null ? Infinity : Math.max(0, info.bilsem_day - (done || 0)));
 // Bugün kalan soru hakkı; sınır yoksa Infinity.
 const planDailyLeft = (info, done) => (info?.daily_questions == null ? Infinity : Math.max(0, info.daily_questions - (done || 0)));
 /* Oturumları kalan hakka sığdırır. lists: öncelik sırasıyla soru listeleri (hata, konu, ek, kitap…). Sığmayanlar sondan
-   kesilir; bir maddenin soruları ortadan kesilirse kalan son soru maddeyi kapatır (last), madde yarım kalmaz. */
-function planTrim(lists, left) {
+   kesilir; bir maddenin soruları ortadan kesilirse kalan son soru maddeyi kapatır (last), madde yarım kalmaz.
+   exempt(e) doğruysa o soru hakka sayılmaz ve kesilmez (BİLSEM soruları: kendi günlük sınırı var). */
+function planTrim(lists, left, exempt = null) {
   let room = left === Infinity ? Infinity : Math.max(0, Math.floor(+left || 0));
   return lists.map((list) => {
     const src = list || [];
-    if (room >= src.length) { room -= src.length; return src; }
-    const out = src.slice(0, room);
+    const need = exempt ? src.filter((e) => !exempt(e)).length : src.length;
+    if (room >= need) { room -= need; return src; }
+    const out = [];
+    let tailAt = -1;
+    for (const e of src) {
+      if (exempt && exempt(e)) out.push(e);
+      else if (room > 0) { room--; tailAt = out.push(e) - 1; }
+    }
     room = 0;
-    const tail = out[out.length - 1];
-    if (tail && 'last' in tail && !tail.last && !tail.extra && tail.item?.id) out[out.length - 1] = { ...tail, last: true };
+    const tail = out[tailAt];
+    if (tail && 'last' in tail && !tail.last && !tail.extra && tail.item?.id) out[tailAt] = { ...tail, last: true };
     return out;
   });
 }
@@ -99,10 +114,11 @@ function planHas(feature, p = state.student) {
   return planAllows(c.info, feature);
 }
 // Bugün kalan soru hakkı (konu çalışması gibi ana sayfa dışındaki oturumlar için). Sınır yoksa veritabanına gitmez.
-async function planLeftToday(info) {
-  if (info.daily_questions == null) return Infinity;
-  const rows = await q(sb.from('reviews').select('id, track').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00'));
-  return planDailyLeft(info, planCounted(rows));
+// bilsem: BİLSEM konusu çalışılıyorsa BİLSEM'in kendi günlük hakkı sorulur.
+async function planLeftToday(info, bilsem = false) {
+  if ((bilsem ? info.bilsem_day : info.daily_questions) == null) return Infinity;
+  const rows = await q(sb.from('reviews').select('id, track, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00'));
+  return bilsem ? planBilsemLeft(info, planBilsemDone(rows)) : planDailyLeft(info, planCounted(rows));
 }
 const planDay = (day) => new Date(day + 'T12:00:00').toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 const planMonthStart = () => { const d = new Date(); return planDay(localDate(new Date(d.getFullYear(), d.getMonth() + 1, 1))); };
