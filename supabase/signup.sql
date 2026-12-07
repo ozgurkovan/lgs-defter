@@ -8,7 +8,7 @@
 
 create table if not exists public.invite_codes (
   code text primary key check (code = upper(code) and code ~ '^[A-Z0-9]{4,20}$'),
-  curriculum text not null default 'tr' check (curriculum in ('tr', 'us-pa')),
+  curriculum text not null default 'tr', -- kayıt olunabilen bir müfredat (supabase/curricula.sql)
   max_uses int not null check (max_uses between 1 and 10000),
   used int not null default 0,
   active boolean not null default true,

@@ -16,10 +16,11 @@ const code = [
   pick('/* Tekrar zamanı: FSRS', 'const wordsPerDay'),
   pick('/* Kelime kahramanı', '// Mağaza:'),
   'return { gradeItem, localDate, addDays, SUBJECTS, examOrder, dailyPlan, planTotal, nextWordBox, nextWordState, wordDays, fitWordScale, heroLevel, heroCoins, heroBest, heroPower, heroCap,'
-    + ' studentCurriculum, isLgsStudent, studentSubjects, dailyPlanToday, holidayOn, holidayFactor, holidayList };',
+    + ' studentCurriculum, isLgsStudent, studentSubjects, dailyPlanToday, holidayOn, holidayFactor, holidayList,'
+    + ' curriculumSet, setCurricula: (m) => { CURRICULA = m; } };',
 ].join('\n');
 const { gradeItem, localDate, addDays, SUBJECTS, examOrder, dailyPlan, planTotal, nextWordBox, nextWordState, wordDays, fitWordScale, heroLevel, heroCoins, heroBest, heroPower, heroCap,
-  studentCurriculum, isLgsStudent, studentSubjects, dailyPlanToday, holidayOn, holidayFactor, holidayList } = new Function(code)();
+  studentCurriculum, isLgsStudent, studentSubjects, dailyPlanToday, holidayOn, holidayFactor, holidayList, curriculumSet, setCurricula } = new Function(code)();
 
 // Soru süreleri LGS oturum sürelerine eşit olmalı: sözel 50 soru / 75 dk, sayısal 40 soru / 80 dk.
 const counts = { turkce: 20, inkilap: 10, din: 10, ingilizce: 10, matematik: 20, fen: 20 };
@@ -187,6 +188,12 @@ check('kahraman: klavye altını eklenir', withTyping.earned === 3 + 5 + 15 && w
 // Ülke ve müfredat ayrımı (2026-11-09): müfredat yazılmamışsa Türkiye; LGS'ye özgü dersler ve plan yalnızca Türkiye
 // müfredatındaki 8. sınıfta. Başka müfredattaki 8. sınıf LGS öğrencisi sayılmaz, planı LGS ağırlığıyla bölünmez.
 check('müfredat: yazılmamışsa Türkiye', studentCurriculum({}) === 'tr' && studentCurriculum(null) === 'tr' && studentCurriculum({ curriculum: 'us-pa' }) === 'us-pa');
+// Müfredat aileleri (2026-12-05): liste okunmadan yalnızca kendi müfredatı; okununca ortak kümeler de (yinelemesiz).
+const lone = curriculumSet({ curriculum: 'us-pa' }).join();
+setCurricula({ 'us-pa': ['us-math', 'us-ela', 'us-pa'], tr: [] });
+check('müfredat ailesi: kendi müfredatı ve ortak kümeler', lone === 'us-pa' && curriculumSet({ curriculum: 'us-pa' }).join() === 'us-pa,us-math,us-ela'
+  && curriculumSet({}).join() === 'tr' && curriculumSet({ curriculum: 'us-zz' }).join() === 'us-zz', curriculumSet({ curriculum: 'us-pa' }).join());
+setCurricula({});
 check('LGS yalnızca Türkiye müfredatındaki 8. sınıfta', isLgsStudent({ grade: 8 }) && isLgsStudent({ grade: 8, curriculum: 'tr' }) && isLgsStudent({})
   && !isLgsStudent({ grade: 8, curriculum: 'us-pa' }) && !isLgsStudent({ grade: 4 }) && !isLgsStudent({ grade: 7, curriculum: 'us-pa' }));
 const usPlan = dailyPlan({ grade: 8, curriculum: 'us-pa', daily_questions: 30 });

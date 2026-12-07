@@ -923,6 +923,14 @@
       for (let i = 0; i < 40 && (sw = ['Kelime kartları (İngilizce sekmesi) açık', 'Klavye dersleri (Klavye sekmesi) açık']
         .map((l) => document.querySelector(`input[aria-label="${l}"]`))).some((x) => !x); i++) await wait(150);
       check('Günlük plan: İngilizce ve Klavye açma düğmeleri', sw.every(Boolean), sw.map((x) => (x ? (x.checked ? 'açık' : 'kapalı') : 'yok')).join(', '));
+      // BİLSEM alıştırmaları (velinin isteği, 2026-12-07): açma kutusu yalnızca Türkiye'de 1-3. sınıftaki çocukta görünür
+      // (kaydedilmez). Açık çocukta 'bilsem' dersler arasındadır, kapalıda değildir.
+      const bRow = document.querySelector('.bilsem-setting'), bBox = document.querySelector('input[aria-label="BİLSEM alıştırmaları açık"]');
+      const bOk = bilsemAllowed(state.student);
+      check('Günlük plan: BİLSEM alıştırmaları satırı yalnızca 1-3. sınıfta (Türkiye) görünür; açıkken BİLSEM dersler arasında',
+        !!bRow && !!bBox && bRow.hidden === !bOk && bBox.checked === (bilsemPerDay(state.student) > 0)
+          && studentSubjects(state.student).includes('bilsem') === (bilsemPerDay(state.student) > 0),
+        `${state.student.grade}. sınıf, satır ${bRow ? (bRow.hidden ? 'gizli' : 'görünür') : 'yok'}, günde ${bilsemPerDay(state.student)}`);
     }
 
     // Aile: kelime kartları açık çocuğun kahramanının görünüşü açılır, seçim önizlemeyi değiştirir (kaydedilmez).

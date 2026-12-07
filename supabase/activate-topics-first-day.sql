@@ -20,7 +20,7 @@ begin
                               order by case when t.subject in ('turkce','ela','matematik','fen') then 0 else 1 end,
                                        t.planned_start, t.subject, t.sort) as n
     from profiles s
-    join topics t on t.grade = s.grade and t.curriculum = s.curriculum
+    join topics t on t.grade = s.grade and t.curriculum = any (curriculum_set(s.curriculum))
     where s.role = 'student' and t.planned_start <= today
       and not exists (select 1 from topic_status ts where ts.student_id = s.id and ts.topic_id = t.id)
   ), st as (

@@ -46,7 +46,7 @@ begin
            row_number() over (order by case when t.subject in ('turkce','ela','matematik','fen') then 0 else 1 end,
                                        t.planned_start, t.subject, t.sort) as n
     from topics t
-    where t.grade = g and t.curriculum = cur and t.planned_start <= today
+    where t.grade = g and t.curriculum = any (curriculum_set(cur)) and t.planned_start <= today
       and not exists (select 1 from topic_status ts where ts.student_id = sid and ts.topic_id = t.id)
   ), st as (
     insert into topic_status (student_id, topic_id, status, first_seen)

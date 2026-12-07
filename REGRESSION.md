@@ -57,6 +57,13 @@ Her maddenin yanında nasıl denendiği yazar:
   öğrenciye görünmez ve yıllık plana göre açılmaz. LGS'ye özgü dersler, günlük plan ağırlıkları, sayaç ve denemeler
   yalnızca Türkiye müfredatındaki 8. sınıfta. Müfredatı veli ayarlar, çocuk değiştiremez. Görünen bir şey değişmedi;
   müfredat seçme ekranı henüz yok. [O] (`test-country-curriculum.sql`, `tools/test-schedule.mjs`), [A]
+- Müfredat aileleri (velinin isteği, 2026-12-05: "diğer state'ler için de planlayalım"; `supabase/curricula.sql`): bir
+  eyalet, kendi konularına ek olarak ortak kümelerin konularını kullanır (`curricula.includes`; ortak kümeler `us-math`,
+  `us-ela`, `us-sci`; Sosyal bilgiler her eyaletin kendisinindir). Konular sayfası, Rapor ve yıllık plana göre konu açma
+  öğrencinin müfredatına ve ortak kümelerine bakar (`curriculum_set`, uygulamada `curriculumSet`). Ortak kümenin konusu
+  Türk öğrenciye açılmaz; ortak kümeyle davet kodu açılamaz. Pennsylvania konularının ortak kümelere taşınması ayrı
+  adımdır (`supabase/us-shared-topics.sql`): yalnızca bu sürüm yayına girdikten sonra çalıştırılır.
+  [O] (`test-country-curriculum.sql`, `tools/test-schedule.mjs`), [A] (ABD hesabında Konular dolu gelir)
 - **ABD hesapları** (velinin isteği, 2026-11-10: "ABD öğrencilerine Türkçe hiçbir şey gösteremeyiz"):
   - Müfredatı `us` ile başlayan hesap (öğrenci, veli, öğretmen) her şeyi İngilizce görür. Uygulama Türkçe yazılır;
     `docs/i18n.js` ekrana giren her yazıyı (metin, düğme etiketi, yer tutucu, onay pencereleri) `docs/i18n-en.js`
@@ -265,6 +272,14 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   deneme, fotoğraf yükleme, kelime kartları, klavye dersleri ve Kelime roketi, asker ya da balerin kahraman), her birinde
   çocuğun ekranında ne olduğu: hangisi oyun, ne kadar sürer, uzaylı savaşında kimsenin ölmediği, gerçek silah ve kan
   olmadığı, çocuğa reklam ve satın alma teklifi gösterilmediği. "Kilidi aç" penceresi de karta gönderir. [A]
+- **BİLSEM alıştırmaları** (velinin isteği, 2026-12-07: "Bilsem alıştırma bölümü hazırlayacağız, LGS tarzı olacak… veli
+  portalından açılıp kapatılabilecek"; "benzerlerini yapalım yine, diğer çocuklar da kullanabilsin"; `supabase/bilsem.sql`):
+  velinin Günlük planında "BİLSEM alıştırmaları" kutusu ve günlük soru sayısı (en çok 120), yalnızca Türkiye'de 1-3. sınıftaki
+  çocukta görünür. Açınca çocuğun sınıfındaki 16 BİLSEM konusu takibe girer, BİLSEM bir ders gibi gelir (konu tekrarı, hata
+  tekrarı, ek çalışma, rapor, Konular); sayı okul derslerine eklenir, tatilde katlanmaz. Kapatınca soru gelmez, geçmiş ve
+  konular silinmez; yeniden açınca kaldığı yerden sürer. Öğrenci açıp kapatamaz (`test-bilsem.sql`). BİLSEM sorusunda
+  "okulda işlemedik" düğmesi yoktur. Sorular `tools/bilsem-gen.mjs` ile kuraldan üretilir (şekiller SVG; gerçek sınav sorusu
+  yok); saatlik ve yazım görevleri BİLSEM konularına soru yazmaz. [O] yetki, [A] satır; açıp kaydetme ve soruların gelmesi [E]
 - **Oyunları veli kapatır** (velinin isteği, 2026-11-22: "oyun açmak istemeyebilir veli, 100'den sonraki oyun hoşlarına
   gitmeyebilir"; `supabase/game-settings.sql`): Günlük planın sonunda "Oyunlar" satırı, çocuk başına iki kutu, ikisi de açık
   gelir: "Kahramanın oyunları" (uzaylı savaşı ve uzaylıyla dans) ve "Kelime roketi". Kapatınca yalnızca oyun kartı

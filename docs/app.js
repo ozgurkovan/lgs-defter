@@ -27,6 +27,9 @@ const SUBJECTS = {
   sosyal: { name: 'Sosyal Bilgiler', coef: 1, sec: 90 },
   // ABD (velinin isteği, 2026-11-10): İngilizce Dil Sanatları; okuma parçalı sorular uzun okunur. Ekranda zaten İngilizce.
   ela: { name: 'English Language Arts', coef: 1, sec: 120 },
+  // BİLSEM alıştırmaları (velinin isteği, 2026-12-07: "Bilsem alıştırma bölümü… veli portalından açılıp kapatılabilecek").
+  // Okul dersi değil: veli Günlük plan'dan açar (bilsemPerDay), konuları 'tr-bilsem' kümesindedir. Sınavda soru başına ~1 dk.
+  bilsem: { name: 'BİLSEM', coef: 1, sec: 60 },
 };
 const maxSeconds = (subject) => SUBJECTS[subject]?.sec || 90;
 // LGS kitapçık sırası: sözel oturum Türkçe, İnkılap, Din, İngilizce; sayısal oturum Matematik, Fen.
@@ -49,14 +52,36 @@ const PRIMARY_ORDER = ['turkce', 'matematik', 'hayat', 'fen', 'sosyal', 'ingiliz
 // sınıfın yanında müfredata göre de seçilir (başka ülkenin aynı sınıftaki konuları karışmasın). LGS'ye özgü her şey
 // (dersler, sayaç, denemeler, seyrek konu ayarı) yalnızca Türkiye müfredatındaki 8. sınıf içindir.
 const studentCurriculum = (p) => p?.curriculum || 'tr';
+// Müfredat aileleri (supabase/curricula.sql, 2026-12-05): eyaletlerin ortak konuları paylaşılır. Öğrencinin konuları kendi
+// müfredatından ve onun kullandığı ortak kümelerden gelir (us-pa: us-math, us-ela, us-sci; sosyal bilgiler eyaletin kendisinindir). Liste girişte bir kez
+// okunur; okunamazsa yalnızca kendi müfredatı kullanılır.
+let CURRICULA = {};
+let CURRICULA_OPEN = [['tr', 'Türkiye']]; // kayıt olunabilen müfredatlar (davet kodu bunlardan biriyle açılır)
+const curriculumSet = (p) => { const c = studentCurriculum(p); return [c, ...(CURRICULA[c] || []).filter((x) => x !== c), ...(bilsemPerDay(p) ? ['tr-bilsem'] : [])]; };
+async function loadCurricula() {
+  try {
+    const { data, error } = await sb.from('curricula').select('id, name, includes, signup').order('name');
+    if (!error && data) {
+      CURRICULA = Object.fromEntries(data.map((r) => [r.id, r.includes || []]));
+      const open = data.filter((r) => r.signup).map((r) => [r.id, r.name]);
+      if (open.length) CURRICULA_OPEN = [...open.filter((o) => o[0] === 'tr'), ...open.filter((o) => o[0] !== 'tr')];
+    }
+  } catch (e) { /* tablo okunamadı: yalnızca kendi müfredatı */ }
+}
 const isLgsStudent = (p) => studentCurriculum(p) === 'tr' && (!p?.grade || p.grade >= 8);
 const studentGrades = (p) => [...new Set([p?.grade || 8, ...(p?.extra_grades || [])])];
 const US_SUBJECTS = ['ela', 'matematik', 'fen', 'sosyal'];
+// BİLSEM alıştırmaları: Türkiye'de 1-3. sınıfta (tanılamaya bu sınıflar girer), veli açtıysa. Günlük soru sayısı
+// daily_by_subject.bilsem'de durur (0 ya da yok = kapalı; öğrenci değiştiremez). Açıkken 'bilsem' çocuğun derslerinden biri
+// gibi davranır: günlük hakkı, konu tekrarı, hata tekrarı, rapor. Kapatınca hiçbir şey silinmez, yalnızca soru gelmez.
+const BILSEM_MAX = 120;
+const bilsemAllowed = (p) => studentCurriculum(p) === 'tr' && (p?.grade || 8) <= 3;
+const bilsemPerDay = (p) => (bilsemAllowed(p) ? Math.min(BILSEM_MAX, Math.max(0, Math.round(+p?.daily_by_subject?.bilsem || 0))) : 0);
 function studentSubjects(p) {
   if (typeof isUsCurriculum === 'function' && isUsCurriculum(p)) return US_SUBJECTS;
   if (isLgsStudent(p)) return LGS_SUBJECTS;
   const set = new Set(studentGrades(p).flatMap((g) => GRADE_SUBJECTS[g] || ['turkce', 'matematik', 'fen', 'sosyal', 'ingilizce', 'din']));
-  return PRIMARY_ORDER.filter((s) => set.has(s));
+  return [...PRIMARY_ORDER.filter((s) => set.has(s)), ...(bilsemPerDay(p) ? ['bilsem'] : [])];
 }
 
 // Günlük plan: derse göre günde en fazla kaç soru. Veli ayarlamadıysa 8. sınıfta günlük hedef LGS'deki
@@ -81,6 +106,7 @@ function dailyPlan(p) {
     for (const [s] of [...raw].sort((a, b) => (b[1] % 1) - (a[1] % 1))) { if (left <= 0) break; plan[s]++; left--; }
   }
   for (const s of subjects) if (p?.daily_by_subject?.[s] !== undefined) plan[s] = Math.max(0, +p.daily_by_subject[s] || 0);
+  if (plan.bilsem !== undefined) plan.bilsem = bilsemPerDay(p);
   return plan;
 }
 const planTotal = (plan) => Object.values(plan).reduce((n, v) => n + (v || 0), 0);
@@ -105,7 +131,7 @@ const holidayOn = (p, day = localDate()) => holidayList(p).find((x) => x.from <=
 function dailyPlanToday(p, day = localDate()) {
   const plan = dailyPlan(p), holiday = holidayOn(p, day), factor = holidayFactor(p);
   if (!holiday || factor <= 1) return { plan, holiday: null, factor: 1 };
-  return { plan: Object.fromEntries(Object.entries(plan).map(([s, n]) => [s, Math.min(60, Math.round(n * factor))])), holiday, factor };
+  return { plan: Object.fromEntries(Object.entries(plan).map(([s, n]) => [s, s === 'bilsem' ? n : Math.min(60, Math.round(n * factor))])), holiday, factor };
 }
 const fmtFactor = (f) => String(f).replace('.', LANG === 'en' ? '.' : ',');
 // Toplamı derslere oranla dağıtır (en büyük kalan yöntemi; ders başına en fazla 60). base hep sıfırsa eşit dağıtır.
@@ -627,7 +653,7 @@ async function start() {
   await setLang(langForProfile(profile));
   // Öğrenci kendi verisiyle çalışır; veli bağlı olduğu bütün çocukları görür ve aralarında geçiş yapar.
   // Öğretmen, sadece velilerin kendisine açtığı çocukları görür (salt okunur).
-  await loadStudents();
+  await Promise.all([loadStudents(), loadCurricula()]);
   if (!state.student) {
     if (profile.role === 'parent') return go('settings', 'replace'); // ilk çocuğu Aile bölümünden ekler
     return render(h('div', { class: 'card' },
@@ -1422,6 +1448,8 @@ function showQuestion() {
       chosenAt = Date.now();
       choiceBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
       confirmRow.hidden = false;
+      // Uzun soruda "Cevabı gönder" ekranın altında kalırsa çocuk aramasın: görünene kadar kendiliğinden kayar.
+      confirmRow.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
     }, 'data-k': k }, h('b', {}, k), h('span', {}, question.choices[k])));
 
   // Okulda henüz işlenmemiş konu: soru sayılmaz, konu işlenene kadar bekletilir.
@@ -1438,8 +1466,6 @@ function showQuestion() {
     clearInterval(timerId);
     notTaughtBtn.disabled = true;
     try {
-      // Uzun soruda "Cevabı gönder" ekranın altında kalırsa çocuk aramasın: görünene kadar kendiliğinden kayar.
-      confirmRow.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       await q(sb.from('topic_status').upsert({ student_id: sid(), topic_id: item.topic_id, status: 'not_taught', updated_at: new Date().toISOString() }));
       await q(sb.from('items').update({ state: 'paused' }).eq('student_id', sid()).eq('topic_id', item.topic_id).neq('state', 'done'));
     } catch (e) { notTaughtBtn.disabled = false; return toast('Kaydedilemedi, tekrar dene.'); }
@@ -1723,7 +1749,7 @@ function showQuestion() {
     h('div', { class: 'row', style: 'justify-content: space-between' },
       reportLink,
       // Hata tekrarında da (velinin sorusu, 2026-11-16: denemedeki yanlışlar konusu işlenmemiş olsa da hata tekrarına girer).
-      ['topic', 'mistake', 'extra'].includes(ss.track) && ['topic', 'mistake'].includes(entry.item.track) ? notTaughtBtn : null),
+      ['topic', 'mistake', 'extra'].includes(ss.track) && ['topic', 'mistake'].includes(entry.item.track) && entry.item.topics?.subject !== 'bilsem' ? notTaughtBtn : null), // BİLSEM okul konusu değil
     report);
 }
 
@@ -3119,7 +3145,7 @@ async function viewMyTopics() {
   loading();
   const [topics, statuses, items] = await Promise.all([
     // "Kitap okuma" konusu okuduğu kitabın sorularınındır; Konular'da görünmez.
-    q(sb.from('topics').select('id, subject, grade, name, sort, planned_start, lgs_avg').eq('curriculum', studentCurriculum(state.student))
+    q(sb.from('topics').select('id, subject, grade, name, sort, planned_start, lgs_avg').in('curriculum', curriculumSet(state.student))
       .in('grade', studentGrades(state.student)).not('id', 'like', '%.kitap-okuma')),
     q(sb.from('topic_status').select('topic_id, status').eq('student_id', sid())),
     q(sb.from('items').select('topic_id, track, step, state').eq('student_id', sid())),
@@ -3244,7 +3270,7 @@ async function viewTopics() {
   loading();
   const [topics, statuses, items] = await Promise.all([
     // "Kitap okuma" konusu okuduğu kitabın sorularınındır; Konular'da işaretlenmez.
-    q(sb.from('topics').select('*').eq('curriculum', studentCurriculum(state.student)).in('grade', studentGrades(state.student)).not('id', 'like', '%.kitap-okuma')),
+    q(sb.from('topics').select('*').in('curriculum', curriculumSet(state.student)).in('grade', studentGrades(state.student)).not('id', 'like', '%.kitap-okuma')),
     q(sb.from('topic_status').select('*').eq('student_id', sid())),
     q(sb.from('items').select('topic_id, track, step, state, due_date, note').eq('student_id', sid())),
   ]);
@@ -4528,7 +4554,7 @@ function fmtMinutes(sec) {
    ve bugün biriken hata tekrarları. Bir dersin hata tekrarı sayısı sınırı aşarsa uyarır: aşan kısım
    ertesi güne kalır, sınır en az o kadar olmalı. */
 function planSection(p) {
-  const subjects = studentSubjects(p);
+  const subjects = studentSubjects(p).filter((s) => s !== 'bilsem'); // BİLSEM'in kendi satırı var (bilsemRow)
   const plan = dailyPlan(p);
   const box = h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'Günlük plan'), h('p', { class: 'small muted' }, 'Yükleniyor…'));
   (async () => {
@@ -4637,6 +4663,14 @@ function planSection(p) {
     // sıfırlanabilir (army.js).
     const armyRow = armySetting(p);
     const gamesRow = gamesSetting(p); // oyunları veli çocuk çocuk kapatır (plan.js)
+    // BİLSEM alıştırmaları (velinin isteği, 2026-12-07): veli çocuk çocuk açar, günde kaç soru geleceğini yazar. Okul
+    // derslerinin sayısına eklenir ("Günde toplam" kutusuna girmez). Yalnızca Türkiye'de 1-3. sınıfta görünür.
+    const bilsemRow = switchRow('BİLSEM alıştırmaları', bilsemPerDay(p) > 0, bilsemPerDay(p), BILSEM_MAX, 40,
+      'BİLSEM tanılama sınavına hazırlık: şekil örüntüleri, matris, döndürme, ayna, küp sayma, sayı ve şifre bilmeceleri, sözel benzetme. '
+        + 'Sorular bize aittir, gerçek sınav sorusu değildir. Açıkken günde kaç soru gelsin? Okul derslerinin sorularına eklenir; '
+        + 'kapatınca çocuğun geçmişi silinmez, yalnızca yeni soru gelmez. Çocuk bu ayarı değiştiremez.', '1px');
+    bilsemRow.classList.add('bilsem-setting');
+    if (!bilsemAllowed(p)) bilsemRow.hidden = true;
     // Bedava planda kapalı özelliklerin ayarları kapalı bir bölümde durur (velinin isteği, 2026-11-30: "çocuğun erişimi
     // yok ama ayarları veli panelinde var… bir div'in içinde gizli kalır, veli açmaya çalıştığında: bu özellik çocuğunda
     // açık olmadığı için şimdi ayarlayabilirsin ama sonra özellik açıldığında uygulanacak, demeliyiz"). Veli açıp
@@ -4648,7 +4682,7 @@ function planSection(p) {
       !planAllows(planNow, 'army') ? armyRow : null,
       !planAllows(planNow, 'army') && !planAllows(planNow, 'typing') ? gamesRow : null,
     ].filter(Boolean);
-    const openRows = [wordsRow, typingRow, feedRow, armyRow, gamesRow].filter((r) => !laterRows.includes(r));
+    const openRows = [bilsemRow, wordsRow, typingRow, feedRow, armyRow, gamesRow].filter((r) => !laterRows.includes(r));
     const laterBox = laterRows.length ? h('details', { class: 'quota-later' },
       h('summary', {}, 'Aile planında açılan ayarlar'),
       h('p', { class: 'note small' }, 'Bu özellikler çocuğunuzda şu an açık değil. İsterseniz şimdiden ayarlayın: ayarlarınız kaydedilir, aile planına geçtiğinizde ayarladığınız gibi açılır. O zamana kadar çocuğun ekranında bir şey değişmez.'),
@@ -4656,11 +4690,16 @@ function planSection(p) {
     const save = h('button', { class: 'primary block', onclick: async () => {
       const by = Object.fromEntries(subjects.map((s) => [s, Math.min(60, Math.max(0, Math.round(+inputs[s].value || 0)))]));
       if (!planTotal(by)) return toast('En az bir derse soru ver.');
+      if (bilsemAllowed(p)) by.bilsem = bilsemRow.value();
+      else if (p.daily_by_subject?.bilsem !== undefined) by.bilsem = p.daily_by_subject.bilsem; // sınıfı büyüyen çocukta ayar saklı kalır
       const upd = { daily_by_subject: by, daily_questions: planTotal(by), daily_words: wordsRow.value(), daily_typing: typingRow.value(), ...holidayRow.value(), ...feedRow.value(), ...armyRow.value(), ...gamesRow.value() };
       save.disabled = true;
       try { await q(sb.from('profiles').update(upd).eq('id', p.id)); } catch (e) { save.disabled = false; return toast('Kaydedilemedi, tekrar dene.'); }
       save.disabled = false;
       Object.assign(p, upd);
+      // BİLSEM açıldıysa sınıfının BİLSEM konuları takibe girer (ilk tekrarlar 4 güne yayılır). Olmazsa ayar durur, uyarır.
+      try { await bilsemActivate(p); } catch (e) { toast('BİLSEM konuları açılamadı; Kaydet\'e bir daha bas.'); }
+      bilsemRow.show(bilsemPerDay(p));
       subjects.forEach((s) => { inputs[s].value = by[s]; });
       wordsRow.show(upd.daily_words);
       typingRow.show(upd.daily_typing);
@@ -4681,6 +4720,27 @@ function planSection(p) {
       rowsEl, totalLine, capNote, holidayRow, openRows, laterBox, save);
   })().catch(() => fill(box, h('p', { class: 'label' }, 'Günlük plan'), h('p', { class: 'small muted' }, 'Yüklenemedi, sayfayı yenile.')));
   return box;
+}
+
+// BİLSEM açıkken konularını çocuğun takibine alır: sınıfının 'tr-bilsem' konularından takipte olmayanlara konu durumu ve konu
+// tekrarı açar. Daha önce açılmış olanlara dokunmaz (kapatıp açınca kaldığı yerden sürer); hiçbir şey silmez.
+// Kapalıyken çocuğun açık BİLSEM tekrarları (konu ve hata) duraklar ('BİLSEM kapalı'): günü gelen tekrar sayılarına ve "yarına
+// kaldı" notlarına karışmasın; yeniden açılınca kaldıkları yerden sürerler.
+async function bilsemActivate(p) {
+  if (!bilsemPerDay(p)) {
+    if (p.daily_by_subject?.bilsem !== undefined) await q(sb.from('items').update({ state: 'paused', note: 'BİLSEM kapalı' }).eq('student_id', p.id).eq('state', 'active').like('topic_id', 'bilsem.%'));
+    return 0;
+  }
+  await q(sb.from('items').update({ state: 'active', note: null }).eq('student_id', p.id).eq('state', 'paused').eq('note', 'BİLSEM kapalı').like('topic_id', 'bilsem.%'));
+  const topics = await q(sb.from('topics').select('id, sort').eq('curriculum', 'tr-bilsem').eq('grade', p.grade).order('sort'));
+  if (!topics.length) return 0;
+  const have = new Set((await q(sb.from('items').select('topic_id').eq('student_id', p.id).eq('track', 'topic').in('topic_id', topics.map((t) => t.id)))).map((r) => r.topic_id));
+  const fresh = topics.filter((t) => !have.has(t.id));
+  if (!fresh.length) return 0;
+  const today = localDate();
+  await q(sb.from('topic_status').upsert(fresh.map((t) => ({ student_id: p.id, topic_id: t.id, status: 'active', updated_at: new Date().toISOString() }))));
+  await q(sb.from('items').insert(fresh.map((t, i) => ({ student_id: p.id, track: 'topic', topic_id: t.id, step: 0, interval_days: 1, due_date: addDays(today, i % 4) }))));
+  return fresh.length;
 }
 
 // ---------------------------------------------------------------- aile yönetimi (veli)
@@ -4925,18 +4985,22 @@ async function feedbackInbox() {
   // kapatır; kayıt bağlantısı kodu kendiliğinden doldurur.
   const invCode = h('input', { 'aria-label': 'Yeni davet kodu', placeholder: 'Örn. VELI30', maxlength: 20, style: 'flex: 1; min-width: 120px' });
   const invUses = h('input', { 'aria-label': 'Kaç aile', type: 'number', min: 1, max: 10000, value: 30, inputmode: 'numeric', style: 'width: 84px' });
+  // Kodun müfredatı: kayıt olan aile o ülkenin / eyaletin konularını görür (supabase/curricula.sql). Sonradan değişmez.
+  const invCur = h('select', { 'aria-label': 'Müfredat', translate: 'no', style: 'min-width: 120px' },
+    CURRICULA_OPEN.map(([id, name]) => h('option', { value: id }, name)));
+  const curName = (id) => (CURRICULA_OPEN.find((o) => o[0] === id) || [id, id])[1];
   const invSave = async (c, cur, uses, memo, active) => {
     try {
       if ((await q(sb.rpc('admin_invite_save', { c, cur, uses, memo, is_active: active }))) !== true) throw new Error('yetki');
       feedbackInbox();
-    } catch (e) { toast(/invite_code_format/.test(e.message || '') ? 'Kod 4-20 harf ya da rakam olmalı.' : 'Kaydedilemedi.'); }
+    } catch (e) { toast(/invite_code_format/.test(e.message || '') ? 'Kod 4-20 harf ya da rakam olmalı.' : /invite_curriculum/.test(e.message || '') ? 'Bu müfredat henüz kayda açık değil.' : 'Kaydedilemedi.'); }
   };
   const inviteLink = (c) => `${location.origin}${location.pathname}?kod=${c}`;
   const inviteBox = h('section', { class: 'card stack fb-invites', style: 'gap: 8px' },
     h('h2', {}, 'Davet kodları'),
     h('p', { class: 'small muted' }, 'Yeni veliler bu kodlarla kendi hesabını açar. Kod dolunca kayıt kapanır. Bağlantıyı gönderirseniz kod kendiliğinden yazılır.'),
     invites.map((i) => h('div', { class: 'stack', style: 'gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule)' },
-      h('div', { class: 'spread' }, h('b', { class: 'num' }, i.code),
+      h('div', { class: 'spread' }, h('span', {}, h('b', { class: 'num' }, i.code), ' ', h('span', { class: 'small muted', translate: 'no' }, curName(i.curriculum))),
         h('span', { class: 'tag ' + (!i.active ? 'red' : i.used >= i.max_uses ? 'amber' : 'green') }, !i.active ? 'Kapalı' : i.used >= i.max_uses ? 'Doldu' : 'Açık')),
       h('p', { class: 'small muted num' }, `${i.max_uses} aileden ${i.used} tanesi kayıt oldu`),
       h('div', { class: 'row', style: 'gap: 6px; flex-wrap: wrap' },
@@ -4945,8 +5009,8 @@ async function feedbackInbox() {
         } }, 'Bağlantıyı kopyala'),
         h('button', { class: 'ghost small', onclick: () => invSave(i.code, i.curriculum, i.max_uses, i.note, !i.active) }, i.active ? 'Kapat' : 'Yeniden aç'),
         h('button', { class: 'ghost small', onclick: () => invSave(i.code, i.curriculum, i.max_uses + 10, i.note, i.active) }, '10 yer ekle')))),
-    h('div', { class: 'row fb-invite-new' }, invCode, invUses,
-      h('button', { class: 'block', onclick: () => invSave(invCode.value, 'tr', Math.round(+invUses.value || 0), null, true) }, 'Kod aç')));
+    h('div', { class: 'row fb-invite-new' }, invCode, invCur, invUses,
+      h('button', { class: 'block', onclick: () => invSave(invCode.value, invCur.value, Math.round(+invUses.value || 0), null, true) }, 'Kod aç')));
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('p', { class: 'label' }, 'Ekip'),
@@ -5497,7 +5561,7 @@ async function viewReport() {
     q(sb.from('exams').select('*').eq('student_id', s).order('exam_date')),
     q(sb.from('exam_results').select('*').eq('student_id', s)),
     q(sb.from('exam_questions').select('exam_id, subject, topic_id, styles, outcome, marked_guess, coding_error, diagnosis_cause, student_reason, misconception').eq('student_id', s)),
-    q(sb.from('topics').select('*').eq('curriculum', studentCurriculum(state.student)).in('grade', studentGrades(state.student))),
+    q(sb.from('topics').select('*').in('curriculum', curriculumSet(state.student)).in('grade', studentGrades(state.student))),
     q(sb.from('topic_status').select('*').eq('student_id', s)),
     q(sb.from('items').select('*').eq('student_id', s)),
     q(sb.from('reviews').select('id, item_id, question_id, track, answer, correct, understood, needs_help, together_at, duration_sec, confident, confidence, hint_used, answered_at, questions(subject, topic_id)')

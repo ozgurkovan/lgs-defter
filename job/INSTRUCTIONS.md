@@ -148,11 +148,19 @@ gösteremeyiz"):
   diagnoses, lessons, `result_note`, feedback `response`, notes, topic `name` and `unit`. Never a single
   Turkish word. Wherever this file says "Turkish" or gives a Turkish example, write the English
   equivalent for these students. (`job_runs.summary` stays Turkish; only the family's admin reads it.)
-- Topics: map and generate only within the student's curriculum and grades
-  (`get "topics?curriculum=eq.<curriculum>&grade=eq.<grade>&subject=eq.matematik&select=id,name,unit,kazanim&order=sort"`).
+- Topics: map and generate only within the student's curriculum family and grades. A state shares most
+  topics with other states (`supabase/curricula.sql`, 2026-12-05): read
+  `get "curricula?id=eq.<curriculum>&select=includes"`; the student's topics are those whose
+  `curriculum` is the student's own or one of `includes` (shared sets `us-math`, `us-ela`, `us-sci`;
+  Social Studies topics are always the state's own):
+  `get "topics?curriculum=in.(<curriculum>,<includes...>)&grade=eq.<grade>&subject=eq.matematik&select=id,name,unit,kazanim,curriculum&order=sort"`.
+  Questions for a topic in a shared set are solved by children in several states: never make the answer
+  depend on one state's facts, laws or test there. A state's name may appear only as neutral context.
+  State facts belong to the state's own topics (`curriculum` = `us-pa`, `us-ca`, ...).
   Never map a US student's question to a Turkish (`tr`) topic or the other way round. If a question
   truly fits no topic, create one with id `pa.g<grade>.<subject>.<slug>` (lowercase ASCII, hyphens),
-  English `name` and `unit`, `curriculum` = the student's curriculum, `planned_start` = today. Topic
+  English `name` and `unit`, `curriculum` = the student's curriculum (the state's own, since you cannot
+  know that other states teach it), `planned_start` = today. Topic
   `kazanim` holds the Common Core code and text (CC BY 4.0, see `supabase/topics-us-pa-math.sql`).
 - Subjects (2026-11-10): English Language Arts (`ela`), Math (`matematik`), Science (`fen`, shown as
   "Science") and Social Studies (`sosyal`, shown as "Social Studies"). Topics come from Pennsylvania's own
@@ -805,6 +813,13 @@ These questions don't count against the limit in section 2. Never copy them into
 variants of a missed MEB question (section 1c) must be your own new questions.
 
 ## 2. Keep the question pool stocked (every run)
+
+BİLSEM (velinin isteği, 2026-12-07): topics whose `subject` is `bilsem` (ids `bilsem.g<grade>.<slug>`, curriculum
+`tr-bilsem`) are never written by this task or any other writing task, here or in 1c (similar questions for mistakes).
+Their questions are figures and puzzles produced by `tools/bilsem-gen.mjs` (run by hand: `node tools/bilsem-gen.mjs
+--grade 3 --count 500 --upload` raises every topic to that many). Skip every `pool_needs` row with `subject = bilsem`; if
+one shows `unseen` under 30, say so in the run summary instead of writing. Feedback and votes on these questions (4, 4b)
+are handled as usual, but a faulty one is only closed (`active = false`), never rewritten by hand.
 
 ```
 node tools/sb.mjs get "pool_needs?select=*&order=priority,next_due"

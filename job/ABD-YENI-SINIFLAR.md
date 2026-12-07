@@ -58,7 +58,7 @@ Keep the `id`; patch `finished_at` and the final summary at the end.
 ## 3. Find the work (run this again whenever you need the current state)
 
 ```
-node tools/sb.mjs get "topics?curriculum=eq.us-pa&planned_start=lte.<today + 30 days>&select=id,grade,subject,unit,name,kazanim,planned_start,sort&order=grade,subject,sort"
+node tools/sb.mjs get "topics?curriculum=in.(us-pa,us-math,us-ela,us-sci)&planned_start=lte.<today + 30 days>&select=id,grade,subject,unit,name,kazanim,planned_start,sort&order=grade,subject,sort"
 ```
 For each topic count what it already has:
 ```
