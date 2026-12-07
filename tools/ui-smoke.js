@@ -177,6 +177,12 @@
     // dokunulmaz: hiçbir şey yazılmaz.
     if (role === 'student') {
       go('home'); await settle();
+      { // BİLSEM kartı (2026-12-07, "BİLSEM sorularını bulamadım"): açık çocukta ana sayfada, kapalıda yok; sorular başka karta karışmaz.
+        const bOn = bilsemPerDay(state.student) > 0, bCard = document.querySelector('#app section.task[data-track="bilsem"]');
+        const mixed = ['topic', 'extra'].some((k) => (state.cache?.[k]?.entries || []).some((e) => e.question?.subject === 'bilsem'));
+        check('BİLSEM kartı: açık çocukta ana sayfada ayrı kart, kapalıda yok', bOn ? !!bCard && /BİLSEM/.test(bCard.textContent) && !mixed : !bCard,
+          `BİLSEM ${bOn ? 'açık' : 'kapalı'}, kart ${bCard ? 'var' : 'yok'}, ${state.cache?.bilsem?.entries?.length ?? 0} soru`);
+      }
       for (let i = 0; i < 40 && feeding && document.querySelector('.feed-home')?.hidden; i++) await wait(150);
       const card = document.querySelector('.feed-home');
       if (feeding) {

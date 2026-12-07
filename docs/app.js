@@ -1201,7 +1201,18 @@ async function viewHome() {
     [[mistake, m], [topic, t], [extra, x]].forEach(([s, list]) => { if (list.length < s.entries.length) { s.entries = list; s.seconds = secs(list); } });
     bookWork.forEach((w, i) => { if (bk[i].length < w.entries.length) { w.entries = bk[i]; w.capped = true; } });
   }
-  state.cache = { mistake, topic, extra };
+  // BİLSEM soruları ana sayfada kendi kartında durur (velinin gözlemi, 2026-12-07: "BİLSEM sorularını bulamadım": sorular
+  // konu tekrarı ve ek çalışmanın içine karışıyordu, adı hiçbir yerde geçmiyordu). Günü gelen BİLSEM konu tekrarları ve
+  // BİLSEM'in ek çalışma soruları tek oturumda toplanır; takvim ve kayıt aynı kalır (madde 'topic', ek soru 'extra').
+  const isBilsem = (e) => e.question?.subject === 'bilsem';
+  const secsOf = (list) => list.reduce((n, e) => n + maxSeconds(e.question.subject) + 15, 0);
+  const bilsem = { entries: [...topic.entries.filter(isBilsem), ...extra.entries.filter(isBilsem)] };
+  bilsem.seconds = secsOf(bilsem.entries);
+  if (bilsem.entries.length) {
+    for (const s of [topic, extra]) { s.entries = s.entries.filter((e) => !isBilsem(e)); s.seconds = secsOf(s.entries); }
+  }
+  const bilsemDone = todayCount.filter((r) => r.questions?.subject === 'bilsem' && (r.track === 'topic' || r.track === 'extra')).length;
+  state.cache = { mistake, topic, extra, bilsem };
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';
@@ -1212,7 +1223,7 @@ async function viewHome() {
   // sekmesinde. lead: ana düğmeden önce gelen iş (öncelikli), tail: kartın altındaki ek bölüm.
   const sessionCard = (track, title, s, { lead = null, tail = null } = {}) => {
     const n = s.entries.length;
-    const doneToday = todayCount.filter((r) => r.track === track).length;
+    const doneToday = todayCount.filter((r) => r.track === track && !(track === 'topic' && r.questions?.subject === 'bilsem')).length; // BİLSEM kendi kartında sayılır
     // data-track: kartın başlığındaki simge (theme.css); "go": günün asıl "Başla" düğmesi sarı.
     return h('section', { class: 'card task' + (n || lead || tail ? '' : ' done'), 'data-track': track },
       h('div', { class: 'spread' }, h('p', { class: 'label' }, title),
@@ -1236,7 +1247,7 @@ async function viewHome() {
   const extraTail = extra.entries.length ? h('div', { class: 'subtask stack', style: 'gap: 8px' },
     h('div', { class: 'spread' }, h('b', {}, 'Ek çalışma'),
       h('span', { class: 'small muted num' }, `${extra.entries.length} soru · yaklaşık ${Math.max(1, Math.round(extra.seconds / 60))} dakika`)),
-    h('p', { class: 'small muted' }, `Günlük hedef ${dailyTarget} soru, bugün ${planCount.length}. Tekrarlardan sonra hedefi tamamlamak için; en zayıf konularından başlıyor.`),
+    h('p', { class: 'small muted' }, `Günlük hedef ${dailyTarget - (plan.bilsem || 0)} soru, bugün ${planCount.filter((r) => r.questions?.subject !== 'bilsem').length}. Tekrarlardan sonra hedefi tamamlamak için; en zayıf konularından başlıyor.`),
     h('button', { class: dueNow ? 'block' : 'primary block', onclick: () => runSession('extra', extra) }, 'Ek çalışmaya başla')) : null;
   // Okuduğu kitapların soruları konu tekrarı kartının altında (ana sayfaya yeni kart eklenmez).
   // Birden çok kitap varsa açılır listeden seçilir; en son yüklenen seçili gelir (velinin isteği, 2026-12-02). Sınavı
@@ -1263,6 +1274,15 @@ async function viewHome() {
     bookTail = h('div', { class: 'subtask stack book-tail', style: 'gap: 8px' }, sel, body);
   }
   const topicTail = [extraTail, bookTail].filter(Boolean);
+  // BİLSEM kartı: veli BİLSEM'i açtıysa her gün görünür; soru kalmadıysa "tamam" der.
+  const bilsemN = bilsem.entries.length;
+  const bilsemCard = !bilsemPerDay(state.student) ? null : h('section', { class: 'card task bilsem-task' + (bilsemN ? '' : ' done'), 'data-track': 'bilsem' },
+    h('div', { class: 'spread' }, h('p', { class: 'label' }, 'BİLSEM alıştırması'),
+      bilsemDone ? h('span', { class: 'tag green' }, `Bugün ${bilsemDone} soru çözdün`) : null),
+    bilsemN
+      ? [h('div', { class: 'row' }, h('span', { class: 'big num' }, bilsemN), h('span', { class: 'muted' }, `soru · yaklaşık ${Math.max(1, Math.round(bilsem.seconds / 60))} dakika`)),
+         h('button', { class: (mistake.entries.length || topic.entries.length ? '' : 'primary go ') + 'block', onclick: () => runSession('topic', bilsem) }, 'BİLSEM sorularına başla')]
+      : h('p', { class: 'muted' }, bilsemDone ? 'Bugünkü BİLSEM soruların tamam. Aferin.' : 'Bugün BİLSEM sorusu yok.'));
 
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
@@ -1304,6 +1324,7 @@ async function viewHome() {
     }),
     sessionCard('mistake', 'Hata tekrarı', mistake, { lead: reasonsLead, tail: togetherTail }),
     sessionCard('topic', 'Konu tekrarı', topic, { tail: topicTail.length ? topicTail : null }),
+    bilsemCard,
   );
 }
 

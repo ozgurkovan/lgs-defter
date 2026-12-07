@@ -72,11 +72,13 @@ nav.tabs svg { stroke-width: 2.2; }
   letter-spacing: -0.01em; text-transform: none; color: var(--ink);
 }
 .task[data-track="mistake"] > .spread:first-child > .label::before,
-.task[data-track="topic"] > .spread:first-child > .label::before {
+.task[data-track="topic"] > .spread:first-child > .label::before,
+.task[data-track="bilsem"] > .spread:first-child > .label::before {
   display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; font-size: 20px; line-height: 1;
 }
 .task[data-track="mistake"] > .spread:first-child > .label::before { content: '🎯'; background: var(--red-soft); }
 .task[data-track="topic"] > .spread:first-child > .label::before { content: '📚'; background: var(--green-soft); }
+.task[data-track="bilsem"] > .spread:first-child > .label::before { content: '🧩'; background: var(--amber-soft, var(--green-soft)); }
 .task .big { font-size: 2.4rem; font-weight: 800; color: var(--accent); }
 
 /* Ana sayfa: kahramanın kartı mavi zeminde */

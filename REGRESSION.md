@@ -291,6 +291,10 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   daha büyük sayı yazabilir: ayar saklanır, kutunun altında "Bedava planda çocuğa günde en çok 10 BİLSEM sorusu gelir…"
   notu çıkar. Sözlü çalışma da bedavada günde 10 soru; dolunca "Bugünlük bu kadar". Aile ve hediye planında sınır yok.
   [O] `tools/test-plan.mjs`, `test-bilsem-oral.sql`.
+- **BİLSEM ana sayfada ayrı kart** (velinin gözlemi, 2026-12-07: "BİLSEM sorularını bulamadım"): BİLSEM açık çocuğun ana
+  sayfasında "Konu tekrarı"nın altında "BİLSEM alıştırması" kartı; günü gelen BİLSEM konu tekrarları ve BİLSEM'in ek çalışma
+  soruları yalnızca bu kartta, tek oturumda. "Konu tekrarı" ve "Ek çalışma"da BİLSEM sorusu kalmaz, sayıları BİLSEM'siz.
+  Soru bitince "Bugünkü BİLSEM soruların tamam". BİLSEM kapalı çocukta kart yok. [E] ekran testi "BİLSEM kartı".
 - **BİLSEM alıştırmaları** (velinin isteği, 2026-12-07: "Bilsem alıştırma bölümü hazırlayacağız, LGS tarzı olacak… veli
   portalından açılıp kapatılabilecek"; "benzerlerini yapalım yine, diğer çocuklar da kullanabilsin"; `supabase/bilsem.sql`):
   velinin Günlük planında "BİLSEM alıştırmaları" kutusu ve günlük soru sayısı (en çok 120), yalnızca Türkiye'de 1-3. sınıftaki
