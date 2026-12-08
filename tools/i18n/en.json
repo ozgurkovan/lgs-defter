@@ -503,6 +503,7 @@
  "BİLSEM alıştırması": "BILSEM practice",
  "BİLSEM kapalı": "BILSEM off",
  "BİLSEM konuları açılamadı; Kaydet'e bir daha bas.": "Could not open the BILSEM topics; press Save once more.",
+ "BİLSEM seviyesi okunamadı": "Could not read the BILSEM level",
  "BİLSEM sorularına başla": "Start BILSEM questions",
  "BİLSEM tanılama sınavına hazırlık: şekil örüntüleri, matris, döndürme, ayna, küp sayma, sayı ve şifre bilmeceleri, sözel benzetme. Sorular bize aittir, gerçek sınav sorusu değildir. Açıkken günde kaç soru gelsin? Okul derslerinin sorularına eklenir; kapatınca çocuğun geçmişi silinmez, yalnızca yeni soru gelmez. Çocuk bu ayarı değiştiremez.": "Practice for the BILSEM screening test: shape patterns, matrices, rotation, mirror images, cube counting, number and code puzzles, verbal analogies. The questions are our own, not real exam questions. How many questions a day while it is on? They are added to the school subjects; turning it off keeps the child's history and only stops new questions. The child cannot change this setting.",
  "BİLSEM'in ikinci aşaması yüz yüze yapılır: çocuk cevabını sesli anlatır. Açınca velinin Rapor sayfasına \"Sözlü çalışma\" kartı gelir: soruyu siz sesli okursunuz, çocuk ekrana bakmadan sesli cevaplar, siz cevabın nasıl olduğunu işaretlersiniz. Günde 10-15 dakika. Sorular bize aittir, gerçek test sorusu değildir. Çocuğun ekranında bir şey değişmez.": "The second stage of BILSEM is face to face: the child explains the answer aloud. When on, an \"Oral practice\" card appears on the parent Report page: you read the question aloud, the child answers aloud without looking at the screen, and you mark how the answer went. 10-15 minutes a day. The questions are our own, not real test items. Nothing changes on the child's screen.",
@@ -2025,6 +2026,7 @@
  "Zirve Madalyası": "Summit Medal",
  "Zirveye çok yaklaştın! Herkes seninle gurur duyuyor.": "You're so close to the top! Everyone is proud of you.",
  "ZONK!": "ZONK!",
+ "Zor seviye (BİLSEM)": "Hard level (BILSEM)",
  "Zor sorulardan kaçmadın. İşte gerçek cesaret!": "You didn't run from hard questions. That's real courage!",
  "Zorlandıkları:": "Hard ones:"
 }

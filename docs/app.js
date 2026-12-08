@@ -79,6 +79,41 @@ const bilsemAllowed = (p) => studentCurriculum(p) === 'tr' && (p?.grade || 8) <=
 // Sözlü çalışma: BİLSEM açıkken velinin ayrıca açtığı bölüm (profiles.bilsem_oral; oral.js). Öğrenci değiştiremez.
 const oralOn = (p) => bilsemPerDay(p) > 0 && p?.bilsem_oral === true;
 const bilsemPerDay = (p) => (bilsemAllowed(p) ? Math.min(BILSEM_MAX, Math.max(0, Math.round(+p?.daily_by_subject?.bilsem || 0))) : 0);
+/* BİLSEM zor seviye: saf kısım */
+// Velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor" (ilk gün 56 sorunun 52'si doğru, soru başına ortanca 12 sn).
+// Tarzında 'zor' olan BİLSEM soruları (tools/bilsem-gen.mjs --hard) yalnızca o konuda hazır olan çocuğa gelir: konudaki son
+// 6 cevabın en az 5'i doğru ve ortanca süresi 30 saniyeyi geçmiyorsa konu zor seviyededir. Zor sorularda zorlanırsa aynı
+// kural konuyu kendiliğinden kolay seviyeye döndürür. rows: { topic_id, correct, duration_sec, answered_at }.
+const BILSEM_HARD_LAST = 6, BILSEM_HARD_RIGHT = 5, BILSEM_HARD_SECONDS = 30;
+function bilsemHardTopics(rows) {
+  const by = new Map();
+  for (const r of [...(rows || [])].sort((a, b) => (a.answered_at < b.answered_at ? 1 : a.answered_at > b.answered_at ? -1 : 0))) {
+    const list = by.get(r.topic_id) || [];
+    if (list.length < BILSEM_HARD_LAST) { list.push(r); by.set(r.topic_id, list); }
+  }
+  const hard = new Set();
+  for (const [topic, list] of by) {
+    if (list.length < BILSEM_HARD_LAST) continue;
+    const secs = list.map((r) => +r.duration_sec || 0).sort((a, b) => a - b), mid = secs.length / 2;
+    const median = (secs[mid - 1] + secs[mid]) / 2;
+    if (list.filter((r) => r.correct).length >= BILSEM_HARD_RIGHT && median <= BILSEM_HARD_SECONDS) hard.add(topic);
+  }
+  return hard;
+}
+// Konunun aday soruları: zor seviyedeki konuda yalnızca zor sorular, değilse yalnızca kolaylar; o türden soru kalmadıysa eldekiler.
+function bilsemTier(cands, hard) {
+  const want = cands.filter((p) => (p.styles || []).includes('zor') === !!hard);
+  return want.length ? want : cands;
+}
+/* BİLSEM zor seviye: son */
+// Çocuğun zor seviyeye geçtiği BİLSEM konuları; okunamazsa boş (herkes kolay sorularla devam eder).
+async function loadBilsemHard() {
+  try {
+    const rows = await q(sb.from('reviews').select('correct, duration_sec, answered_at, questions!inner(topic_id, subject)')
+      .eq('student_id', sid()).eq('voided', false).eq('questions.subject', 'bilsem').order('answered_at', { ascending: false }).limit(600));
+    return bilsemHardTopics(rows.map((r) => ({ topic_id: r.questions.topic_id, correct: r.correct, duration_sec: r.duration_sec, answered_at: r.answered_at })));
+  } catch (e) { console.warn('BİLSEM seviyesi okunamadı', e); return new Set(); }
+}
 function studentSubjects(p) {
   if (typeof isUsCurriculum === 'function' && isUsCurriculum(p)) return US_SUBJECTS;
   if (isLgsStudent(p)) return LGS_SUBJECTS;
@@ -193,7 +228,7 @@ const GROUP_LABEL = { konu: 'Konu eksiği', dikkat: 'Dikkat', sure: 'Süre' };
 const GROUP_COLOR = { konu: 'var(--red)', dikkat: 'var(--amber)', sure: 'var(--accent)' };
 const STYLE_LABEL = {
   grafik: 'Grafik', tablo: 'Tablo', oncullu: 'Öncüllü (I-II-III)', degildir: 'Olumsuz soru kökü',
-  paragraf: 'Paragraf', islem: 'İşlem', deney: 'Deney', gorsel: 'Şekil / görsel', kavram: 'Kavram',
+  paragraf: 'Paragraf', islem: 'İşlem', deney: 'Deney', gorsel: 'Şekil / görsel', kavram: 'Kavram', zor: 'Zor seviye (BİLSEM)',
 };
 const CONFIDENCE_LEVELS = [[25, 'Tahmin ettim'], [50, 'Kararsızım'], [75, 'Büyük ölçüde eminim'], [100, 'Tamamen eminim']];
 const FEEDBACK_KINDS = [
@@ -956,6 +991,7 @@ async function buildSession(track, remaining, busy = new Set()) {
     (r.styles || []).forEach((s) => set.add(s));
   }
 
+  const bilsemHard = items.some((i) => i.topics?.subject === 'bilsem') ? await loadBilsemHard() : new Set();
   for (const it of items) {
     const coef = SUBJECTS[it.topics?.subject]?.coef || 1;
     // LGS'de sık çıkan konu öne geçer (yılda 3+ soru 1,5 kat, hiç çıkmayan yarı ağırlık); ağırlığı olmayan konu 1.
@@ -983,7 +1019,8 @@ async function buildSession(track, remaining, busy = new Set()) {
     const room = remaining[subject] || 0;
     if (room < want && !(room > 0 && !started.has(subject))) { deferred += want; continue; }
     const styles = missedStyles[it.topic_id] || new Set();
-    const fresh = shuffle(pool.filter((p) => p.topic_id === it.topic_id && !seen.has(p.id) && !used.has(p.id)));
+    let fresh = shuffle(pool.filter((p) => p.topic_id === it.topic_id && !seen.has(p.id) && !used.has(p.id)));
+    if (subject === 'bilsem') fresh = bilsemTier(fresh, bilsemHard.has(it.topic_id)); // hazır olduğu konuda zor sorular
     // Hata maddesi önce yanlış yaptığı sorunun benzerlerini alır; başka hata maddelerine ayrılmış benzerlere
     // (konu tekrarında da) dokunulmaz. Benzer yoksa konudan, kaçırdığı tarzlara yakın bir soru gelir. Kitap soruları
     // yalnızca kendi benzerleri olarak gelir (kitabın günlük sorularını önden harcamasın, başka kitaba karışmasın).
@@ -1019,7 +1056,11 @@ async function buildExtra(remaining, exclude) {
   ]);
   const seen = new Set([...seenRows.map((r) => r.question_id), ...exclude]);
   items.sort((a, b) => (b.consecutive_wrong - a.consecutive_wrong) || (a.step - b.step) || (a.due_date < b.due_date ? -1 : 1));
-  const queues = items.map((it) => ({ it, cands: shuffle(pool.filter((p) => p.topic_id === it.topic_id && !seen.has(p.id) && !isVariantOf(p, reserved))) }));
+  const bilsemHard = items.some((i) => i.topics?.subject === 'bilsem') ? await loadBilsemHard() : new Set();
+  const queues = items.map((it) => {
+    const cands = shuffle(pool.filter((p) => p.topic_id === it.topic_id && !seen.has(p.id) && !isVariantOf(p, reserved)));
+    return { it, cands: it.topics?.subject === 'bilsem' ? bilsemTier(cands, bilsemHard.has(it.topic_id)) : cands };
+  });
   const entries = [];
   let seconds = 0;
   const open = (x) => x.cands.length && remaining[x.it.topics?.subject] > 0;

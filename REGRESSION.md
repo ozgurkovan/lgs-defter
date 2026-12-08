@@ -291,6 +291,11 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   daha büyük sayı yazabilir: ayar saklanır, kutunun altında "Bedava planda çocuğa günde en çok 10 BİLSEM sorusu gelir…"
   notu çıkar. Sözlü çalışma da bedavada günde 10 soru; dolunca "Bugünlük bu kadar". Aile ve hediye planında sınır yok.
   [O] `tools/test-plan.mjs`, `test-bilsem-oral.sql`.
+- **BİLSEM zor seviye** (velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor"): 3. sınıfın her BİLSEM konusunda ayrıca
+  zor sorular var (tarzında `zor`; `tools/bilsem-gen.mjs --hard`). Bir konuda son 6 cevabın en az 5'i doğru ve ortanca süre
+  30 saniyeyi geçmiyorsa o konudan (konu tekrarı ve ek çalışmada) yalnızca zor sorular gelir; değilse zor soru gelmez.
+  Zorlanınca konu kendiliğinden kolay seviyeye döner. İstenen türden soru kalmadıysa eldeki sorular gelir. Kolay ve zor
+  sorular üreteçte ayrı sayılır (kolayların sayısı zorlar yüzünden eksik çıkmaz). [O] `tools/test-bilsem-level.mjs`.
 - **BİLSEM ana sayfada ayrı kart** (velinin gözlemi, 2026-12-07: "BİLSEM sorularını bulamadım"): BİLSEM açık çocuğun ana
   sayfasında "Konu tekrarı"nın altında "BİLSEM alıştırması" kartı; günü gelen BİLSEM konu tekrarları ve BİLSEM'in ek çalışma
   soruları yalnızca bu kartta, tek oturumda. "Konu tekrarı" ve "Ek çalışma"da BİLSEM sorusu kalmaz, sayıları BİLSEM'siz.

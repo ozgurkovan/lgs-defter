@@ -96,6 +96,10 @@ report(planOut.length > 0 && !planBad.length, 'Plan sınırları', planBad.lengt
 const oralOut = node(['tools/test-oral.mjs']).trim().split(/\r?\n/).filter(Boolean);
 const oralBad = oralOut.filter((l) => !l.startsWith('OK'));
 report(oralOut.length > 0 && !oralBad.length, 'BİLSEM sözlü çalışma', oralBad.length ? oralBad.join(' | ') : `${oralOut.length} kontrol`);
+// BİLSEM zor seviye: hangi konuda zor soru gelir, soru seçimi (tools/test-bilsem-level.mjs).
+const levelOut = node(['tools/test-bilsem-level.mjs']).trim().split(/\r?\n/).filter(Boolean);
+const levelBad = levelOut.filter((l) => !l.startsWith('OK'));
+report(levelOut.length > 0 && !levelBad.length, 'BİLSEM zor seviye', levelBad.length ? levelBad.join(' | ') : `${levelOut.length} kontrol`);
 // İngilizce katman (2026-11-10): kodda yeni bir Türkçe yazı varsa çevirisi de olmalı; çeviriler yer tutucuları korur,
 // Türkçe harf taşımaz; docs/i18n-en.js en.json'dan üretilmiş ve güncel (tools/i18n-build.mjs).
 const i18nOut = node(['tools/i18n-build.mjs', '--check']).trim();
