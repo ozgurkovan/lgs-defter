@@ -92,6 +92,10 @@ Her maddenin yanında nasıl denendiği yazar:
   tam 1000 satırsa sorguyu birincil anahtara göre sıralayıp bütün sayfaları okur (2026-11-09: 1000 cevabı geçen öğrencide
   çözdüğü sorular görülmemiş sayılacak, altın ve güç yanlış hesaplanacaktı). Yazma sorguları ve kendi sınırı olanlar
   yinelenmez; sayfalar okunamazsa ilk 1000 satırla devam edilir. [O], canlı soru havuzunda [A]
+- Ana sayfa günün sorularını seçerken soruların yalnızca seçim için gereken alanlarını okur (kök, şıklar ve çözüm inmez);
+  konular beşerli gruplarla aynı anda istenir, seçilen soruların tam hali ayrıca okunur (velinin gözlemi, 2026-12-09: "neden
+  çok geç yükleniyor?"; 4. sınıf test öğrencisinde soru okuması 2 saniyeden yarım saniyenin altına indi). Seçim kuralları,
+  sayılar ve oturumdaki sorular aynı kalır; hata, konu tekrarı ve ek çalışma oturumunda soru kökü ve şıklar görünür. [A], [E]
 - Soru çözerken ve denemedeyken geri tuşu önce sorar. Denemede süre işlemeye devam eder ve deneme telefonda saklanır. [A]
 - Sayfa yenilenince aynı sayfada kalınır. Aynı sekmede çıkış yapıp başka biri girerse kendi ilk sayfasından başlar. [E]
 
@@ -295,7 +299,7 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   - Görsel hafıza sorusunda (tarzı `hafiza`) önce yalnızca şekiller görünür ve sayaç 10 saniyeden geri sayar; soru, şıklar ve ipucu görünmez. Süre bitince şekiller kaybolur, soru ve şıklar gelir; cevap süresi o andan sayılır. Geri sayım görsel yüklenince başlar. Cevaptan sonra şekiller yeniden görünür (çözümü görerek okur).
   - Yeni konular, BİLSEM'i zaten açık olan çocuğa veli hiçbir şey yapmadan açılır: çocuğun ana sayfası açılırken takipte olmayan BİLSEM konuları takibe alınır (oturumda bir kez). BİLSEM kapalı çocukta hiçbir şey açılmaz.
   - Sözlü çalışmada üç yeni tür: dinleme (kısa metin bir kez okunur, ayrıntı sorulur), olay sıralama, deyim ve duygu. Bir çalışmada on iki türün her biri bir kez gelir; 10 soruluk (bedava plan) çalışmada sıra her çalışma gününde kayar, hiçbir tür hep dışarıda kalmaz; ilk soru hep sayı tekrarıdır.
-  - 2026-12-09 (velinin isteği: "yayınlanma yılı bu yıl ise aradığımız sorular bunlar, benzerlerini yapalım"; "seneye de aynı şekilde Youtube'u tarayalım, yeni tip soru varsa soru oluşturalım"): bu yılın hazırlık videolarından iki tür daha: şekil benzetme, önden ve yandan görünüm. Videolardan yalnızca tür alınır, soru alınmaz. Her yıl sınav döneminden önce o yılın videoları taranır, bizde olmayan tür varsa üretece eklenir.
+  - 2026-12-09 (velinin isteği: "yayınlanma yılı bu yıl ise aradığımız sorular bunlar, benzerlerini yapalım"; "seneye de aynı şekilde Youtube'u tarayalım, yeni tip soru varsa soru oluşturalım"): bu yılın hazırlık videolarından beş tür daha: şekil benzetme, önden ve yandan görünüm, açınımdan küp, küp döndürme, kural tablosu. Videolardan yalnızca tür alınır, soru alınmaz. Her yıl sınav döneminden önce o yılın videoları taranır, bizde olmayan tür varsa üretece eklenir.
   - Kontrol: `node tools/test-bilsem-level.mjs`, `node tools/test-oral.mjs`.
 - **BİLSEM zor seviye** (velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor"): 3. sınıfın her BİLSEM konusunda ayrıca
   zor sorular var (tarzında `zor`; `tools/bilsem-gen.mjs --hard`). Bir konuda son 6 cevabın en az 5'i doğru ve ortanca süre

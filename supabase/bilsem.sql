@@ -66,3 +66,13 @@ from generate_series(1, 3) g,
   ('yandan',         'Görsel', 'Önden ve yandan görünüm',  'Küplerden yapılmış bir yapının önden ya da yandan görünümünü bulur.', 27)
 ) as t(slug, unit, name, kazanim, sort)
 on conflict (id) do nothing;
+-- 2026-12-09 (velinin onayı: "Evet, yaz"): bu yılın videolarında görülen üç tür daha.
+insert into public.topics (id, subject, unit, name, kazanim, grade, curriculum, sort)
+select 'bilsem.g' || g || '.' || t.slug, 'bilsem', t.unit, t.name, t.kazanim, g, 'tr-bilsem', t.sort
+from generate_series(1, 3) g,
+(values
+  ('acinim-kup',    'Görsel', 'Açınımdan küp',  'Açık hâli verilen küpün katlanınca nasıl görüneceğini bulur.', 28),
+  ('kup-dondurme',  'Görsel', 'Küp döndürme',   'Çevrilen bir küpte yüzlerin yeni yerini bulur.', 29),
+  ('islem-matrisi', 'Görsel', 'Kural tablosu',  'İki kartın üçüncü kartı hangi kurala göre oluşturduğunu bulur, yeni satıra uygular.', 30)
+) as t(slug, unit, name, kazanim, sort)
+on conflict (id) do nothing;

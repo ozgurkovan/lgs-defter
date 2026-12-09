@@ -803,6 +803,82 @@ G.yandan = () => {
     hint: 'Karşıdan bakınca arkadaki alçak kuleler öndeki yüksek kulelerin arkasında kalır. Her sırada en yüksek kule kaç küp?',
     solution: `Okun yönünden bakınca her sırada yalnızca en yüksek kule görünür. Soldan sağa yükseklikler ${prof.join(', ')} küp olur; bu görünüm ${mix.answer} şeklidir. Sağı solu ters çizilmiş şıkka dikkat.` };
 };
+// 2026-12-09, velinin onayı ("Evet, yaz"): bu yılın videolarında görülen üç tür daha: açınımdan küp, küp döndürme, kural
+// tablosu (iki kart üçüncüyü oluşturur). Yine yalnızca tür örnek alınır.
+// Tek küp: üst, sol ön ve sağ ön yüzü görünür. (cx, cy) küpün ortası, a kenar.
+function oneCube(cx, cy, a, top, left, right) {
+  const P = (x, y, z) => [cx + (x - y) * a, cy + (x + y) * a / 2 - z * a];
+  return poly([P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)], COLORS[top]) + poly([P(0, 1, 1), P(1, 1, 1), P(1, 1, 0), P(0, 1, 0)], COLORS[left]) + poly([P(1, 0, 1), P(1, 1, 1), P(1, 1, 0), P(1, 0, 0)], COLORS[right]);
+}
+
+// 28. Açınımdan küp: artı biçimli açınım katlanınca hangi küp oluşur? Açınım: üstte u; ortada l, f, r; altında d, en altta b.
+// Karşılıklı yüzler: u-d, l-r, f-b. Doğru görünüşler: her köşenin üç yüzü, doğru dönüş sırasıyla (24 görünüş).
+G['acinim-kup'] = () => {
+  const [u, f, rt, b, l, d] = shuffle(CN), opp = { [u]: d, [d]: u, [f]: b, [b]: f, [l]: rt, [rt]: l };
+  const valid = [[u, f, rt], [u, rt, b], [u, b, l], [u, l, f], [d, f, l], [d, l, b], [d, b, rt], [d, rt, f]].flatMap(([x, y, z]) => [[x, y, z], [y, z, x], [z, x, y]]);
+  const correct = pick(valid);
+  const oppTriple = () => { const x = pick(CN), third = pick(CN.filter((c) => c !== x && c !== opp[x])); return shuffle([x, opp[x], third]); };
+  const mirror = [correct[0], correct[2], correct[1]];
+  const wrongs = [oppTriple(), ...(GRADE >= 3 ? [mirror] : []), ...Array.from({ length: 12 }, oppTriple)];
+  const mix = mixOptions(correct, wrongs, (t) => t.join()); if (!mix) return null;
+  const q = 40, x0 = 300, sq = (c, x, y) => `<rect x="${x}" y="${y}" width="${q}" height="${q}" fill="${COLORS[c]}" stroke="${INK}" stroke-width="2"/>`;
+  const body = sq(u, x0, 10) + sq(l, x0 - q, 10 + q) + sq(f, x0, 10 + q) + sq(rt, x0 + q, 10 + q) + sq(d, x0, 10 + 2 * q) + sq(b, x0, 10 + 3 * q)
+    + optionRow(190, 100, (i, x, y, s) => oneCube(x + s / 2, y + s / 2, s * 0.3, ...mix.order[i]));
+  const hasMirror = mix.order.includes(mirror);
+  return { key: [u, f, rt, b, l, d].join(',') + '#' + correct.join(','), styles: ['gorsel'], svg: svgDoc(640, 330, body),
+    stem: 'Üstteki açınım, renkli yüzler dışta kalacak şekilde katlanıp küp yapılıyor. Oluşan küp hangisi olabilir?', choices: figChoices(), answer: mix.answer,
+    hint: 'Açınımda aralarında bir kare bulunan iki yüz, küpte karşı karşıya gelir. Karşılıklı iki yüz aynı anda görünmez.',
+    solution: `Açınımda aralarında bir kare olan yüzler küpte karşılıklıdır: ${u} ile ${d}, ${l} ile ${rt}, ${f} ile ${b}. Karşılıklı iki yüzü birlikte gösteren küpler oluşamaz.${hasMirror ? ' Kalan iki şıktan birinde renkler doğru ama sağ ile sol yer değiştirmiştir.' : ''} Oluşabilecek küp ${mix.answer} şeklidir.` };
+};
+
+// 29. Küp döndürme: küp masada çevrilir, üstü üstte kalır; hangi yüzün nereye geldiği sorulur.
+G['kup-dondurme'] = () => {
+  const [T, Lc, Rc, x1, x2, x3] = shuffle(CN);
+  const two = GRADE >= 3 && R() < 0.35, toRight = R() < 0.5;
+  let correct, wrongs, how, why;
+  if (two) {
+    correct = [T, x1, x2]; how = 'Küp masanın üstünde, üstü hep üstte kalacak şekilde yarım tur çevriliyor.';
+    wrongs = shuffle([[T, Lc, x1], [T, x1, Rc], [x3, x1, x2], [T, Rc, Lc], [T, Lc, Rc], [Lc, x1, x2]]);
+    why = `Yarım turda üst yüz (${T}) yerinde kalır; öndeki iki yüz (${Lc} ve ${Rc}) arkaya gider, arkadaki iki yüz öne gelir. Bu yüzden önde ${Lc} ya da ${Rc} görünemez.`;
+  } else if (toRight) {
+    correct = [T, x1, Lc]; how = 'Küp masanın üstünde, üstü hep üstte kalacak ve soldaki yüzü sağa gelecek şekilde çeyrek tur çevriliyor.';
+    wrongs = shuffle([[T, x1, Rc], [T, Lc, x1], [Rc, x1, Lc], [T, Rc, Lc], [T, Lc, Rc], [x2, x1, Lc]]);
+    why = `Üst yüz (${T}) yerinde kalır. Soldaki ${Lc} yüz sağa gelir; sağdaki ${Rc} yüz arkaya gider ve görünmez. Sola, daha önce görünmeyen bir yüz gelir.`;
+  } else {
+    correct = [T, Rc, x1]; how = 'Küp masanın üstünde, üstü hep üstte kalacak ve sağdaki yüzü sola gelecek şekilde çeyrek tur çevriliyor.';
+    wrongs = shuffle([[T, Lc, x1], [T, x1, Rc], [Lc, Rc, x1], [T, Rc, Lc], [T, Lc, Rc], [x2, Rc, x1]]);
+    why = `Üst yüz (${T}) yerinde kalır. Sağdaki ${Rc} yüz sola gelir; soldaki ${Lc} yüz arkaya gider ve görünmez. Sağa, daha önce görünmeyen bir yüz gelir.`;
+  }
+  const mix = mixOptions(correct, wrongs, (t) => t.join()); if (!mix) return null;
+  const body = oneCube(320, 70, 44, T, Lc, Rc) + optionRow(150, 100, (i, x, y, s) => oneCube(x + s / 2, y + s / 2, s * 0.3, ...mix.order[i]));
+  return { key: [T, Lc, Rc, x1, x2].join(',') + (two ? '#2' : toRight ? '#r' : '#l'), styles: ['gorsel'], svg: svgDoc(640, 290, body),
+    stem: `Küpün altı yüzü de ayrı renktedir. ${how} Küp bundan sonra hangisi gibi görünebilir?`, choices: figChoices(), answer: mix.answer,
+    hint: 'Önce üst yüze bak: çevirirken üstteki renk değişmez. Sonra öndeki iki yüzün nereye gittiğini tek tek düşün.',
+    solution: `${why} Buna uyan küp ${mix.answer} şeklidir.` };
+};
+
+// 30. Kural tablosu: her satırda ilk iki kart bir kurala göre üçüncü kartı oluşturur; kural örnek satırlardan bulunur.
+G['islem-matrisi'] = () => {
+  const n = 3, col = pick(CN), op = pick(easy ? ['birlesim'] : mid ? ['birlesim', 'birlesim', 'fark'] : ['birlesim', 'fark', 'ortak', 'tek']);
+  const F = { birlesim: (x, y) => x || y, fark: (x, y) => x && !y, ortak: (x, y) => x && y, tek: (x, y) => !!x !== !!y };
+  const comb = (o, A, B) => A.map((r, i) => r.map((v, j) => (F[o](v, B[i][j]) ? col : 0)));
+  const rnd = () => Array.from({ length: n }, () => Array.from({ length: n }, () => (R() < 0.5 ? col : 0)));
+  // Her satırda iki kartın ortak, yalnız birincide ve yalnız ikincide boyalı karesi olsun: dört kural dört ayrı sonuç verir.
+  const pair = () => { for (let t = 0; t < 60; t++) { const A = rnd(), B = rnd(); if (['ortak', 'fark'].every((o) => comb(o, A, B).flat().some(Boolean)) && comb('fark', B, A).flat().some(Boolean)) return [A, B]; } return null; };
+  const rows = [pair(), pair(), pair()]; if (rows.some((x) => !x)) return null;
+  if (new Set(rows.map(([A, B]) => sig(A) + sig(B))).size < 3) return null;
+  const [A3, B3] = rows[2], correct = comb(op, A3, B3);
+  const mix = mixOptions(correct, [...shuffle(Object.keys(F).filter((o) => o !== op).map((o) => comb(o, A3, B3))), A3, B3, nudge(correct), comb('fark', B3, A3)], sig); if (!mix) return null;
+  const c = 62, xs = [176, 252, 402]; let body = '';
+  rows.forEach(([A, B], i) => { const y = 10 + i * 74;
+    body += grid(A, xs[0], y, c) + grid(B, xs[1], y, c) + text('→', 358, y + c / 2, 30) + (i < 2 ? grid(comb(op, A, B), xs[2], y, c) : qmark(xs[2], y, c)); });
+  body += optionRow(244, 96, (i, x, y, s) => grid(mix.order[i], x + 16, y + 16, s - 32));
+  const say = { birlesim: 'iki karttan en az birinde boyalı olan kareler üçüncü kartta boyalıdır (iki kart üst üste konmuş gibi)', fark: 'birinci kartta boyalı olup ikinci kartta boyalı olmayan kareler üçüncü kartta boyalıdır (ikinci kart, birinciden kareleri siler)', ortak: 'yalnızca iki kartta da boyalı olan kareler üçüncü kartta boyalıdır', tek: 'kartlardan yalnızca birinde boyalı olan kareler üçüncü kartta boyalıdır; ikisinde de boyalı olanlar silinir' }[op];
+  return { key: rows.map(([A, B]) => sig(A) + '+' + sig(B)).join(';') + '#' + op, styles: ['gorsel', 'tablo'], svg: svgDoc(640, 374, body),
+    stem: 'Her satırda ilk iki kart, bir kurala göre okun sağındaki kartı oluşturuyor. Kural bütün satırlarda aynıdır. Soru işaretinin yerine hangi kart gelmelidir?', choices: figChoices(), answer: mix.answer,
+    hint: 'İlk satırda tek bir kareyi izle: iki kartta da boyalıysa sonuçta ne olmuş? Yalnızca birinde boyalıysa ne olmuş?',
+    solution: `İlk iki satırdan kural bulunur: ${say}. Aynı kural üçüncü satıra uygulanınca ${mix.answer} şekli elde edilir.` };
+};
 // ---------------------------------------------------------------- zor seviye (3. sınıf, --hard)
 // Velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor" (ilk gün 56 sorunun 52'si doğru, soru başına ortanca 12 sn).
 // Her konunun daha zor bir üreteci: daha büyük şekiller, iki-üç kurallı örüntüler, döndürme + ayna, artışı değişen diziler,
