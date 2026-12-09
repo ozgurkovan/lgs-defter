@@ -56,3 +56,13 @@ from generate_series(1, 3) g,
   ('hafiza',       'Hafıza', 'Görsel hafıza',   'Kısa süre gösterilen şekilleri aklında tutar, kaybolduktan sonra sorulanı hatırlar.', 25)
 ) as t(slug, unit, name, kazanim, sort)
 on conflict (id) do nothing;
+-- 2026-12-09 (velinin isteği: "yayınlanma yılı bu yıl ise aradığımız sorular bunlar, benzerlerini yapalım"): bu yılın tablet
+-- sınavı hazırlık videolarında geçen, bizde olmayan iki tür. Sorular alınmaz; yalnızca tür örnek alınır.
+insert into public.topics (id, subject, unit, name, kazanim, grade, curriculum, sort)
+select 'bilsem.g' || g || '.' || t.slug, 'bilsem', t.unit, t.name, t.kazanim, g, 'tr-bilsem', t.sort
+from generate_series(1, 3) g,
+(values
+  ('sekil-benzetme', 'Görsel', 'Şekil benzetme',           'İki şekil arasındaki değişimi bulur, aynı değişimi başka bir şekle uygular.', 26),
+  ('yandan',         'Görsel', 'Önden ve yandan görünüm',  'Küplerden yapılmış bir yapının önden ya da yandan görünümünü bulur.', 27)
+) as t(slug, unit, name, kazanim, sort)
+on conflict (id) do nothing;

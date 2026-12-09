@@ -736,6 +736,73 @@ G.hafiza = () => {
     solution: `${sol} Şekiller sırayla şunlardı: ${items.map(nm).join(', ')}.` };
 };
 
+// 2026-12-09, velinin isteği: "Youtube'daki popüler hocalar biliyor konuların nereden olduğunu, yayınlanma yılı bu yıl ise
+// aradığımız sorular bunlar, benzerlerini yapalım". Bu yılın tablet sınavı hazırlık videolarında geçen, bizde olmayan iki tür
+// (görsel benzeşim, küp görünümü). Soruların kendisi alınmaz; yalnızca tür örnek alınır, sorular yine kuraldan üretilir.
+
+// 26. Şekil benzetme: soldaki çiftteki değişim sağdaki şekle uygulanır.
+G['sekil-benzetme'] = () => {
+  const SIDES = ['üçgen', 'kare', 'beşgen', 'altıgen'], cs = sample(CN, 3);
+  const T = {
+    renk: { f: (d) => ({ ...d, c: cs[1] }), ok: (d) => d.c !== cs[1], say: `rengi ${cs[1]} oluyor` },
+    adet: { f: (d) => ({ ...d, n: (d.n || 1) + 1 }), ok: (d) => (d.n || 1) <= 3, say: 'şekil sayısı bir artıyor' },
+    boy: { f: (d) => ({ ...d, s: 0.6 }), ok: (d) => (d.s || 1) === 1, say: 'şekil küçülüyor' },
+    don: { f: (d) => ({ ...d, rot: (d.rot || 0) + 90 }), ok: (d) => d.k === 'ok', say: 'ok saat yönünde çeyrek tur dönüyor' },
+    kenar: { f: (d) => ({ ...d, k: SIDES[SIDES.indexOf(d.k) + 1] }), ok: (d) => SIDES.indexOf(d.k) >= 0 && SIDES.indexOf(d.k) < 3, say: 'şeklin kenar sayısı bir artıyor' },
+  };
+  const names = Object.keys(T);
+  const ops = sample(names, GRADE >= 3 && R() < 0.6 ? 2 : 1);
+  if (ops.includes('don') && ops.includes('kenar')) return null;
+  const rand = () => { const k = ops.includes('don') ? 'ok' : ops.includes('kenar') ? pick(SIDES.slice(0, 3)) : pick(SHAPES);
+    return { k, c: pick([cs[0], cs[2]]), n: k === 'ok' ? 1 : int(1, 3), s: 1, rot: k === 'ok' ? pick([0, 90, 180, 270]) : 0 }; };
+  const A = rand(), C = rand();
+  if (cellSig(A) === cellSig(C) || ![A, C].every((d) => ops.every((o) => T[o].ok(d)))) return null;
+  const apply = (d) => ops.reduce((x, o) => T[o].f(x), d);
+  const B = apply(A), correct = apply(C);
+  const others = names.filter((o) => !ops.includes(o));
+  const wrongs = [C, ...(ops.length > 1 ? ops.map((o) => T[o].f(C)) : []), B,
+    ...shuffle([...others.filter((o) => T[o].ok(correct)).map((o) => T[o].f(correct)), ...others.filter((o) => T[o].ok(C)).map((o) => T[o].f(C)), { ...correct, c: cs[2] === correct.c ? cs[0] : cs[2] }])];
+  const mix = mixOptions(correct, wrongs, cellSig); if (!mix) return null;
+  const S = 96, y = 16, xs = [56, 188, 356, 488];
+  const body = box(xs[0], y, S, S) + cell(A, xs[0], y, S) + text('→', xs[0] + S + 18, y + S / 2, 30) + box(xs[1], y, S, S) + cell(B, xs[1], y, S)
+    + `<line x1="320" y1="${y}" x2="320" y2="${y + S}" stroke="${INK}" stroke-width="2" stroke-dasharray="5 6"/>`
+    + box(xs[2], y, S, S) + cell(C, xs[2], y, S) + text('→', xs[2] + S + 18, y + S / 2, 30) + qmark(xs[3], y, S)
+    + optionRow(150, 100, (i, x, yy, s) => cell(mix.order[i], x, yy, s));
+  return { key: [A, B, C].map(cellSig).join(';'), styles: ['gorsel'], svg: svgDoc(640, 290, body),
+    stem: 'Soldaki birinci şekil, bir kurala göre ikinci şekle dönüşmüştür. Aynı kural sağdaki şekle uygulanırsa soru işaretinin yerine hangisi gelir?', choices: figChoices(), answer: mix.answer,
+    hint: 'Soldaki iki şekli karşılaştır: şekil mi, renk mi, sayı mı, boy mu, yön mü değişti? Değişmeyen özellik sağda da değişmez.',
+    solution: `Soldaki çiftte ${ops.map((o) => T[o].say).join(' ve ')}; öteki özellikler aynı kalıyor. Aynı değişim sağdaki şekle uygulanınca ${mix.answer} şekli elde edilir.` };
+};
+
+// 27. Önden ve yandan görünüm: okun yönünden bakınca her sırada yalnızca en yüksek kule görünür.
+G.yandan = () => {
+  const n = GRADE >= 3 ? 4 : 3, maxH = easy ? 2 : 3, a = 26, ox = 320, oy0 = 30 + maxH * a;
+  const h = Array.from({ length: n }, () => Array(n).fill(0));
+  for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+    const lim = Math.min(x ? h[x - 1][y] : maxH, y ? h[x][y - 1] : maxH);
+    h[x][y] = x === 0 && y === 0 ? maxH : int(Math.max(0, lim - 2), lim);
+  }
+  const towers = h.flat().filter(Boolean).length;
+  if (towers < 3 || towers > n * n - 2) return null;
+  const front = R() < 0.5; // ön: sol alttaki ok; yan: sağ alttaki ok
+  const pf = h.map((col) => col[0]), ps = Array.from({ length: n }, (_, i) => h[0][n - 1 - i]);
+  const prof = front ? pf : ps, col = pick(CN);
+  const mat = (p) => Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => (p[c] >= n - r ? col : 0)));
+  const vary = () => { const t = [...prof], i = int(0, n - 1); t[i] = Math.max(0, Math.min(maxH, t[i] + pick([-1, 1]))); return t; };
+  const mix = mixOptions(prof, [[...prof].reverse(), front ? ps : pf, ...Array.from({ length: 10 }, vary)].filter((p) => p.some(Boolean)), (p) => p.join('')); if (!mix) return null;
+  const P = (x, y) => [ox + (x - y) * a, oy0 + (x + y) * a / 2];
+  const [tx, ty] = front ? P(n / 2, n + 1.9) : P(n + 1.9, n / 2), [hx, hy] = front ? P(n / 2, n + 0.4) : P(n + 0.4, n / 2);
+  const dx = hx - tx, dy = hy - ty, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  const arrow = `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${(hx - ux * 8).toFixed(1)}" y2="${(hy - uy * 8).toFixed(1)}" stroke="#e5484d" stroke-width="5" stroke-linecap="round"/>`
+    + `<polygon points="${[[hx, hy], [hx - ux * 14 - uy * 8, hy - uy * 14 + ux * 8], [hx - ux * 14 + uy * 8, hy - uy * 14 - ux * 8]].map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="#e5484d"/>`
+    + text('buradan bak', tx + (front ? -62 : 62), ty + 4, 15, 400);
+  const fig = cubeFig(h, maxH), oy = fig.height + 22;
+  const body = fig.svg + arrow + optionRow(oy, 100, (i, x, y, s) => grid(mat(mix.order[i]), x + 12, y + 12, s - 24));
+  return { key: h.map((r) => r.join('')).join('/') + (front ? '#o' : '#y'), styles: ['gorsel'], svg: svgDoc(640, oy + 140, body),
+    stem: 'Eş küplerden kurulan yapıya kırmızı okun gösterdiği yönden, tam karşıdan bakılıyor. Havada duran küp yoktur. Yapı o yönden nasıl görünür?', choices: figChoices(), answer: mix.answer,
+    hint: 'Karşıdan bakınca arkadaki alçak kuleler öndeki yüksek kulelerin arkasında kalır. Her sırada en yüksek kule kaç küp?',
+    solution: `Okun yönünden bakınca her sırada yalnızca en yüksek kule görünür. Soldan sağa yükseklikler ${prof.join(', ')} küp olur; bu görünüm ${mix.answer} şeklidir. Sağı solu ters çizilmiş şıkka dikkat.` };
+};
 // ---------------------------------------------------------------- zor seviye (3. sınıf, --hard)
 // Velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor" (ilk gün 56 sorunun 52'si doğru, soru başına ortanca 12 sn).
 // Her konunun daha zor bir üreteci: daha büyük şekiller, iki-üç kurallı örüntüler, döndürme + ayna, artışı değişen diziler,
