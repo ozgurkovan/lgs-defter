@@ -105,6 +105,11 @@ function bilsemTier(cands, hard) {
   const want = cands.filter((p) => (p.styles || []).includes('zor') === !!hard);
   return want.length ? want : cands;
 }
+// Görsel hafıza (velinin anlatımı, 2026-12-08: "şekiller ve renklerini aklında tutturup diğer ekranda eksilenler hangisi,
+// rengi neydi tarzında sorular oluyordu"). Tarzında 'hafiza' olan soruda görsel BILSEM_MEMORY_SECONDS saniye gösterilir,
+// sonra kaybolur; soru ve şıklar ancak o zaman görünür, süre de o andan sayılır (showQuestion).
+const BILSEM_MEMORY_SECONDS = 10;
+const bilsemIsMemory = (qn) => !!qn?.image_path && (qn.styles || []).includes('hafiza');
 /* BİLSEM zor seviye: son */
 // Çocuğun zor seviyeye geçtiği BİLSEM konuları; okunamazsa boş (herkes kolay sorularla devam eder).
 async function loadBilsemHard() {
@@ -228,7 +233,7 @@ const GROUP_LABEL = { konu: 'Konu eksiği', dikkat: 'Dikkat', sure: 'Süre' };
 const GROUP_COLOR = { konu: 'var(--red)', dikkat: 'var(--amber)', sure: 'var(--accent)' };
 const STYLE_LABEL = {
   grafik: 'Grafik', tablo: 'Tablo', oncullu: 'Öncüllü (I-II-III)', degildir: 'Olumsuz soru kökü',
-  paragraf: 'Paragraf', islem: 'İşlem', deney: 'Deney', gorsel: 'Şekil / görsel', kavram: 'Kavram', zor: 'Zor seviye (BİLSEM)',
+  paragraf: 'Paragraf', islem: 'İşlem', deney: 'Deney', gorsel: 'Şekil / görsel', kavram: 'Kavram', zor: 'Zor seviye (BİLSEM)', hafiza: 'Görsel hafıza',
 };
 const CONFIDENCE_LEVELS = [[25, 'Tahmin ettim'], [50, 'Kararsızım'], [75, 'Büyük ölçüde eminim'], [100, 'Tamamen eminim']];
 const FEEDBACK_KINDS = [
@@ -1190,6 +1195,11 @@ function bookOrder(books, subs) {
 
 async function viewHome() {
   loading();
+  // BİLSEM'e sonradan eklenen konular (2026-12-08: eksik parça, gölge, çark, hafıza...) BİLSEM'i zaten açık olan çocuğa da
+  // açılsın: veli Günlük planı yeniden kaydetmek zorunda kalmasın. Oturumda bir kez; olmazsa ana sayfa yine açılır.
+  if (state.student && bilsemPerDay(state.student) > 0 && state.bilsemSynced !== sid()) {
+    try { await bilsemActivate(state.student); state.bilsemSynced = sid(); } catch (e) { console.error('BİLSEM konuları açılamadı', e); }
+  }
   const [todayCount, reasons, replies, togetherRows, messages, poemLog, bookWork] = await Promise.all([
     q(sb.from('reviews').select('id, track, correct, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00')),
     q(sb.from('exam_questions').select('id').eq('student_id', sid()).neq('outcome', 'dogru')
@@ -1493,7 +1503,10 @@ function showQuestion() {
   const { item, question } = entry;
   const subject = question.subject;
   const target = maxSeconds(subject);
-  const startedAt = Date.now();
+  let startedAt = Date.now();
+  // Görsel hafıza sorusu: önce yalnızca görsel, süre bitince görsel gider, soru ve şıklar gelir (bilsemIsMemory).
+  const memory = bilsemIsMemory(question);
+  let memoLeft = memory ? BILSEM_MEMORY_SECONDS : 0, memoId = null;
   // Ders bölümünde kaçıncı soru: "Matematik 3 / 8".
   const sameSubject = ss.entries.filter((en) => en.question.subject === subject);
   const sectionNo = sameSubject.indexOf(entry) + 1, sectionLen = sameSubject.length;
@@ -1504,13 +1517,14 @@ function showQuestion() {
 
   const timer = h('span', { class: 'timer num' }, '0:00');
   const tick = () => {
+    if (memoLeft > 0) { timer.textContent = fmtDuration(memoLeft); return; } // bakma süresi: geri sayım
     const sec = Math.round(((clockLocked && chosenAt ? chosenAt : Date.now()) - startedAt) / 1000);
     timer.textContent = `${fmtDuration(sec)} / ${fmtDuration(target)}`;
     timer.classList.toggle('over', sec > target);
   };
   tick();
   timerId = setInterval(tick, 1000);
-  state.leaveOverlay = () => clearInterval(timerId); // geri tuşuyla ara verilirse sayaç durur
+  state.leaveOverlay = () => { clearInterval(timerId); clearInterval(memoId); }; // geri tuşuyla ara verilirse sayaç durur
 
   const choiceBtns = ['A', 'B', 'C', 'D'].filter((k) => question.choices?.[k] !== undefined).map((k) =>
     h('button', { class: 'choice', 'aria-pressed': 'false', onclick: () => {
@@ -1563,6 +1577,7 @@ function showQuestion() {
     if (answered || (!help && (!selected || !confidence))) return;
     answered = true;
     clearInterval(timerId);
+    if (memory && qImg) { qImg.hidden = false; memoNote.hidden = true; } // cevaptan sonra şekiller yeniden görünür: çözümü görerek okusun
     if (help) { selected = null; confidence = null; }
     else { clockLocked = true; tick(); }
     const duration = Math.round(((help ? Date.now() : chosenAt || Date.now()) - startedAt) / 1000);
@@ -1796,6 +1811,30 @@ function showQuestion() {
     sendBtn);
   const feedback = h('div', { class: 'stack', hidden: true });
 
+  const qImg = question.image_path ? lazyImg('questions', question.image_path) : null;
+  const stemEl = question.stem ? h('p', { class: 'stem' }, question.stem) : null;
+  const choicesEl = h('div', { class: 'choices' }, choiceBtns, helpBtn);
+  const memoNote = memory ? h('p', { class: 'note memo-note' }, 'Şekillere iyi bak. Süre bitince kaybolacaklar, sonra soru gelecek.') : null;
+  if (memory) {
+    [stemEl, choicesEl, hintBtn].forEach((el) => { if (el) el.hidden = true; });
+    const reveal = () => {
+      clearInterval(memoId);
+      memoLeft = 0;
+      if (answered) return;
+      qImg.hidden = true;
+      memoNote.textContent = 'Şekiller gitti. Şimdi aklındakine göre cevapla.';
+      [stemEl, choicesEl, hintBtn].forEach((el) => { if (el) el.hidden = false; });
+      startedAt = Date.now(); // süre, soru göründüğü andan sayılır
+      tick();
+    };
+    // Geri sayım görsel yüklenince başlar (yavaş bağlantıda bakma süresi yenmesin); görsel açılamazsa soru yine gelir.
+    const begin = () => { if (memoId) return; tick(); memoId = setInterval(() => { memoLeft--; if (memoLeft <= 0) reveal(); else tick(); }, 1000); };
+    qImg.addEventListener('load', begin, { once: true });
+    qImg.addEventListener('error', reveal, { once: true });
+    if (qImg.complete && qImg.naturalWidth) begin();
+    setTimeout(() => { if (!memoId && memoLeft > 0) reveal(); }, 15000); // görsel hiç gelmediyse çocuk boş ekranda kalmasın
+  }
+
   render(
     h('div', { class: 'qhead stack', style: 'gap: 8px' },
       h('div', { class: 'spread' },
@@ -1810,10 +1849,9 @@ function showQuestion() {
           item.track === 'mistake' && (question.variant_of || question.variant_of_exam) ? h('span', { class: 'tag amber' }, 'Benzer soru') : null),
         h('span', { class: 'small muted num', style: 'white-space: nowrap', title: 'Bu dersteki sıra · toplam sıra' },
           `${sectionNo}/${sectionLen} · ${ss.index + 1}/${ss.entries.length}`)),
-      question.image_path ? lazyImg('questions', question.image_path) : null,
-      question.stem ? h('p', { class: 'stem' }, question.stem) : null,
+      memoNote, qImg, stemEl,
       hintBtn, hintBox),
-    h('div', { class: 'choices' }, choiceBtns, helpBtn),
+    choicesEl,
     confirmRow,
     feedback,
     h('div', { class: 'row', style: 'justify-content: space-between' },

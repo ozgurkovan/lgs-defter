@@ -22,9 +22,16 @@ check('banka: her sözlü türde en az 24 soru; anahtar, soru ve iyi cevap dolu;
 check('banka: sorular tür içinde tekil; kelime listesi tekil ve en az 24 kelime',
   verbal.every((k) => new Set(T.ORAL_BANK[k].map((r) => r[1])).size === T.ORAL_BANK[k].length)
   && new Set(T.ORAL_WORDS).size === T.ORAL_WORDS.length && T.ORAL_WORDS.length >= 24);
-check('sıra: bir çalışma 12 soru, sayı tekrarıyla başlar; her tür banka ya da dizi olarak tanımlı; ilk 10 soruda da her tür var',
+check('sıra: bir çalışma 12 soru, sayı tekrarıyla başlar; her tür banka ya da dizi olarak tanımlı; on iki türün her biri sırada bir kez',
   T.ORAL_ORDER.length === T.ORAL_SESSION && T.ORAL_ORDER[0] === 'sayi' && T.ORAL_ORDER.every((k) => T.ORAL_KINDS[k])
-  && Object.keys(T.ORAL_KINDS).every((k) => T.ORAL_ORDER.slice(0, 10).includes(k)));
+  && new Set(T.ORAL_ORDER).size === 12 && Object.keys(T.ORAL_KINDS).every((k) => T.ORAL_ORDER.includes(k)));
+// 2026-12-08: dinleme, olay sıralama, deyim ve duygu eklendi. Bedava planda 10 soru gelir; sıra her çalışma gününde kayar.
+const dayRows = (n) => Array.from({ length: n }, (_, i) => ({ kind: 'sayi', item_key: 'sayi', rating: 2, level: 4, answered_at: `2026-11-${String(10 + i).padStart(2, '0')}T10:00:00` }));
+const seenKinds = new Set();
+for (let d = 0; d < 11; d++) T.oralBuild(10, 3, dayRows(d)).forEach((it, i) => { if (i === 0 && it.kind !== 'sayi') seenKinds.add('!'); seenKinds.add(it.kind); });
+check('sıra: 10 soruluk çalışmada sıra her çalışma gününde kayar, ilk soru hep sayı tekrarı; 11 günde her tür gelir, yeni türler de (dinleme, olay sıralama, deyim)',
+  !seenKinds.has('!') && Object.keys(T.ORAL_KINDS).every((k) => seenKinds.has(k)) && ['dinle', 'sirala', 'deyim'].every((k) => T.ORAL_BANK[k]?.length >= 24)
+  && T.oralBuild(10, 3, dayRows(1)).map((it) => it.kind).join() !== T.oralBuild(10, 3, dayRows(0)).map((it) => it.kind).join());
 
 let digitsOk = true;
 for (let n = 2; n <= 8; n++) for (let i = 0; i < 200; i++) {

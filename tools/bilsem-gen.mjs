@@ -525,6 +525,217 @@ G['farkli-kelime'] = () => {
     solution: `${same.join(', ')}: bunların her biri bir ${A[0]}. "${odd}" ise bir ${B[0]}; farklı olan odur.` };
 };
 
+// ---------------------------------------------------------------- yeni türler (2026-12-08)
+// Velinin sorusu: "hatırlama soruları… şekiller ve renklerini aklında tutturup diğer ekranda eksilenler hangisi, rengi neydi";
+// "başka bulamadığın tarz var mı". Hazırlık kaynaklarında geçen, bizde olmayan türler: eksik parça, gölge, çark döndürme,
+// üstten görünüm, küp açınımı, kâğıt katlama, şekil sayma, aynısını bulma, görsel hafıza. Hepsi yine kuraldan üretilir.
+const DARK = '#2b2f3a';
+// Yalnızca boyalı kareleri çizer (çerçevesiz): renkli şekil ya da gölgesi.
+function blocks(m, x, y, size, fill = null) {
+  const n = m.length, c = size / n; let s = '';
+  for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (m[r][q]) s += `<rect x="${x + q * c}" y="${y + r * c}" width="${c}" height="${c}" fill="${fill || COLORS[m[r][q]]}" stroke="${fill || INK}" stroke-width="1.5"/>`;
+  return s;
+}
+// Küplerden yapı: h[x][y] kule yüksekliği (bakana doğru artmaz). Döner: { svg, height }.
+function cubeFig(h, maxH, a = 26, ox = 320) {
+  const n = h.length, oy = 30 + maxH * a; let cubes = '';
+  const P = (x, y, z) => [ox + (x - y) * a, oy + (x + y) * a / 2 - z * a];
+  const order = []; for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) for (let z = 0; z < h[x][y]; z++) order.push([x, y, z]);
+  order.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]) || p[2] - q[2]);
+  for (const [x, y, z] of order) {
+    cubes += poly([P(x, y, z + 1), P(x + 1, y, z + 1), P(x + 1, y + 1, z + 1), P(x, y + 1, z + 1)], '#ffe08a')
+      + poly([P(x, y + 1, z + 1), P(x + 1, y + 1, z + 1), P(x + 1, y + 1, z), P(x, y + 1, z)], '#f5b942')
+      + poly([P(x + 1, y, z + 1), P(x + 1, y + 1, z + 1), P(x + 1, y + 1, z), P(x + 1, y, z)], '#d9952b');
+  }
+  return { svg: cubes, height: oy + n * a + 16 };
+}
+const KNAME = { daire: 'daire', kare: 'kare', üçgen: 'üçgen', yıldız: 'yıldız', beşgen: 'beşgen', altıgen: 'altıgen', artı: 'artı işareti', baklava: 'baklava dilimi' };
+
+// 17. Eksik parça: kurallı bir desenden 2×2'lik parça çıkarılır.
+G['eksik-parca'] = () => {
+  const n = easy ? 4 : mid ? 5 : 6, p = easy ? 2 : pick([2, 3]), cs = sample(CN, p);
+  const type = pick(easy ? ['capraz', 'serit'] : ['capraz', 'capraz', 'serit', 'simetri', 'simetri']);
+  let at, rule;
+  if (type === 'capraz') { const a = pick([1, 1, 2]); at = (r, c) => cs[(a * r + c) % p]; rule = 'Renkler çapraz şeritler hâlinde, hep aynı sırayla tekrar ediyor'; }
+  else if (type === 'serit') { const horiz = R() < 0.5, w = pick([1, 1, 2]); at = (r, c) => cs[Math.floor((horiz ? r : c) / w) % p]; rule = `Renkler ${horiz ? 'yatay' : 'dikey'} şeritler hâlinde tekrar ediyor`; }
+  else { const half = Math.ceil(n / 2), qd = Array.from({ length: half }, () => Array.from({ length: half }, () => pick([...cs, 0]))); at = (r, c) => qd[Math.min(r, n - 1 - r)][Math.min(c, n - 1 - c)]; rule = 'Desenin sağı solunun, altı üstünün ayna görüntüsü'; }
+  const m = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => at(r, c)));
+  if (new Set(m.flat()).size < 2) return null;
+  const hr = int(0, n - 2), hc = int(0, n - 2), inHole = (r, c) => r >= hr && r <= hr + 1 && c >= hc && c <= hc + 1;
+  // Simetrili desende eksik her karenin görünen bir ayna eşi olmalı (yoksa cevap bulunamaz).
+  if (type === 'simetri') for (let r = hr; r <= hr + 1; r++) for (let c = hc; c <= hc + 1; c++) if (![[r, n - 1 - c], [n - 1 - r, c], [n - 1 - r, n - 1 - c]].some(([a, b]) => !inHole(a, b))) return null;
+  const win = (r, c) => [[m[r][c], m[r][c + 1]], [m[r + 1][c], m[r + 1][c + 1]]];
+  const correct = win(hr, hc);
+  const recolor = () => { const t = correct.map((r) => [...r]); const r = int(0, 1), c = int(0, 1); t[r][c] = pick([...cs, 0].filter((v) => v !== t[r][c])); return t; };
+  const others = []; for (let r = 0; r < n - 1; r++) for (let c = 0; c < n - 1; c++) if (r !== hr || c !== hc) others.push(win(r, c));
+  const mix = mixOptions(correct, [...shuffle(others).slice(0, 2), recolor(), rotCW(correct), flipH(correct), recolor(), recolor(), recolor()], sig); if (!mix) return null;
+  const size = 150, x0 = 245, cw = size / n;
+  const body = grid(m, x0, 12, size) + `<rect x="${x0 + hc * cw}" y="${12 + hr * cw}" width="${2 * cw}" height="${2 * cw}" fill="#fff7d6" stroke="${INK}" stroke-width="2.5" stroke-dasharray="6 5"/>` + text('?', x0 + (hc + 1) * cw, 12 + (hr + 1) * cw + 2, cw)
+    + optionRow(184, 96, (i, x, y, s) => grid(mix.order[i], x + 18, y + 18, s - 36));
+  return { key: sig(m) + '#' + hr + hc, styles: ['gorsel'], svg: svgDoc(640, 320, body),
+    stem: 'Desenden bir parça çıkarılmıştır. Soru işaretli boşluğa hangi parça gelmelidir?', choices: figChoices(), answer: mix.answer,
+    hint: 'Boşluğun çevresindeki karelere bak: renkler hangi yönde, hangi sırayla ilerliyor? Parçayı çevirmeden yerine koy.',
+    solution: `${rule}. Boşluğun çevresindeki kareler aynı kuralla sürdürülünce eksik parça ${mix.answer} şeklidir.` };
+};
+
+// 18. Gölge: renkli şeklin gölgesi aynı biçimdedir; yanlış şıklarda bir kare kaymış ya da şekil ters dönmüştür.
+G.golge = () => {
+  const n = easy ? 3 : 4, m = chiralGrid(n, sample(CN, easy ? 2 : 3));
+  const mix = mixOptions(m, [nudge(m), nudge(m), flipH(m), nudge(m), flipV(m), nudge(m)], (x) => sig(x.map((r) => r.map((v) => (v ? 1 : 0))))); if (!mix) return null;
+  const body = blocks(m, 265, 12, 110) + optionRow(150, 104, (i, x, y, s) => blocks(mix.order[i], x + 12, y + 12, s - 24, DARK));
+  return { key: sig(m), styles: ['gorsel'], svg: svgDoc(640, 294, body),
+    stem: 'Üstteki renkli şeklin gölgesi hangisidir? (Gölge, şekille aynı duruştadır.)', choices: figChoices(), answer: mix.answer,
+    hint: 'Renklere aldanma; yalnızca şeklin dış çizgisine bak. Çıkıntıları ve girintileri tek tek karşılaştır.',
+    solution: `Gölgede renkler görünmez ama biçim aynı kalır. Çıkıntıları ve boşlukları üstteki şekille tam tutan gölge ${mix.answer} şeklidir; öbürlerinde bir kare başka yerdedir ya da şekil ters çevrilmiştir.` };
+};
+
+// 19. Çark döndürme: ok yerinde durur, çark döner.
+const WHEEL = { ...COLORS, pembe: '#f472b6', gri: '#9ca3af' };
+G.cark = () => {
+  const N = easy ? 4 : mid ? 6 : pick([6, 8, 8]), names = sample(Object.keys(WHEEL), N);
+  const moves = { 4: [['çeyrek tur', 1], ['yarım tur', 2], ['üç çeyrek tur', 3]], 6: [['bir dilim', 1], ['iki dilim', 2], ['yarım tur', 3], ['dört dilim', 4]],
+    8: [['çeyrek tur', 2], ['yarım tur', 4], ['üç çeyrek tur', 6], ['bir dilim', 1], ['üç dilim', 3], ['iki kez çeyrek tur', 4], ['bir tam tur ve çeyrek tur', 2]] }[N];
+  const [move, k] = pick(easy ? moves.slice(0, 2) : moves), cw = easy || R() < 0.6;
+  const at = (i) => names[((i % N) + N) % N], ans = at(cw ? -k : k);
+  const tc = textChoices(ans, [at(cw ? k : -k), at(0), ...shuffle([at(cw ? -k + 1 : k - 1), at(cw ? -k - 1 : k + 1), ...names])].filter((x) => x !== ans)); if (!tc) return null;
+  const cx = 320, cy = 150, r = 105, step = 360 / N, pt = (deg, rad) => [cx + rad * Math.cos(deg * Math.PI / 180), cy + rad * Math.sin(deg * Math.PI / 180)];
+  let body = '';
+  for (let i = 0; i < N; i++) { const a0 = (i - 0.5) * step - 90, a1 = (i + 0.5) * step - 90, [x1, y1] = pt(a0, r), [x2, y2] = pt(a1, r);
+    body += `<path d="M${cx} ${cy} L${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${WHEEL[names[i]]}" stroke="${INK}" stroke-width="2"/>`; }
+  body += `<circle cx="${cx}" cy="${cy}" r="9" fill="#ffffff" stroke="${INK}" stroke-width="2"/>` + poly([[cx - 13, 8], [cx + 13, 8], [cx, 40]], INK) + text('ok', cx + 34, 20, 15, 400);
+  const dir = cw ? 'saat yönünde' : 'saat yönünün tersine';
+  return { key: names.join(',') + '#' + move + cw, styles: ['gorsel'], svg: svgDoc(640, 270, body),
+    stem: `Çark ${dir} ${move} döndürülüyor. Ok yerinden oynamıyor. Çark durduğunda ok hangi rengi gösterir?`, ...tc,
+    hint: 'Çark dönerken ok yerinde durur. Bir dilimi aklında tut ve çarkla birlikte ilerlet; oka hangi dilim gelir?',
+    solution: `Çarkta ${N} eş dilim var; ${move} ${k} dilim eder. Çark ${dir} dönünce oka, okun ${cw ? 'solundaki' : 'sağındaki'} ${k}. dilim gelir: ${ans}.` };
+};
+
+// 20. Üstten görünüm: yanlış şıklarda bir kare fazla ya da eksiktir (şeklin yönü ne olursa olsun tek doğru cevap vardır).
+G.ustten = () => {
+  const n = GRADE >= 3 ? 4 : 3, maxH = easy ? 2 : 3;
+  const h = Array.from({ length: n }, () => Array(n).fill(0));
+  for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+    const lim = Math.min(x ? h[x - 1][y] : maxH, y ? h[x][y - 1] : maxH);
+    h[x][y] = x === 0 && y === 0 ? maxH : int(Math.max(0, lim - 2), lim);
+  }
+  const towers = h.flat().filter(Boolean).length;
+  if (towers < 3 || towers > n * n - 2) return null;
+  const col = pick(CN), top = (hh) => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (hh[x][y] ? col : 0))); // arka köşe sol üstte
+  const correct = top(h), flat = correct.flat();
+  const vary = () => { const t = correct.map((r) => [...r]); const add = R() < 0.5; const cells = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!!t[r][c] !== add) cells.push([r, c]); const [r, c] = pick(cells); t[r][c] = add ? col : 0; return t; };
+  const mix = mixOptions(correct, Array.from({ length: 10 }, vary), sig); if (!mix || !flat.length) return null;
+  const fig = cubeFig(h, maxH), oy = fig.height + 6;
+  const body = fig.svg + optionRow(oy, 100, (i, x, y, s) => grid(mix.order[i], x + 12, y + 12, s - 24));
+  return { key: h.map((r) => r.join('')).join('/'), styles: ['gorsel'], svg: svgDoc(640, oy + 140, body),
+    stem: 'Eş küplerden kurulan yapıya tam tepeden bakılıyor. Havada duran küp yoktur. Yapının üstten görünümü hangisidir?', choices: figChoices(), answer: mix.answer,
+    hint: 'Tepeden bakınca yükseklik görünmez; her kule tek bir kare olur. Kaç kule olduğunu sıra sıra say.',
+    solution: `Tepeden bakınca her kule, kaç küp yüksek olursa olsun, bir kare olarak görünür. Yapıda ${towers} kule var; kuleleri arka sıradan öne doğru ${h.map((r) => r.filter(Boolean).length).filter(Boolean).join(', ')} diye dizen görünüm ${mix.answer} şeklidir.` };
+};
+
+// 21. Küp açınımı: dörtlü sıra + iki yanda birer yüz (1-4-1 açınımları). Sırada arada bir yüz bırakanlar karşılıklıdır.
+G['kup-acinimi'] = () => {
+  const a = easy ? 1 : int(0, 3), b = easy ? 1 : int(0, 3), cs = sample(CN, 6), flip = !easy && R() < 0.5;
+  const cells = [[1, 0, cs[0]], [1, 1, cs[1]], [1, 2, cs[2]], [1, 3, cs[3]], [0, a, cs[4]], [2, b, cs[5]]];
+  const opp = { [cs[0]]: cs[2], [cs[2]]: cs[0], [cs[1]]: cs[3], [cs[3]]: cs[1], [cs[4]]: cs[5], [cs[5]]: cs[4] };
+  const ask = pick(cs), ans = opp[ask];
+  const tc = textChoices(ans, shuffle(cs.filter((c) => c !== ask && c !== ans))); if (!tc) return null;
+  const S = 52, w = flip ? 4 : 3, hh = flip ? 3 : 4, x0 = (640 - w * S) / 2;
+  const body = cells.map(([x, y, c]) => { const [px, py] = flip ? [y, x] : [x, y]; return `<rect x="${x0 + px * S}" y="${14 + py * S}" width="${S}" height="${S}" fill="${COLORS[c]}" stroke="${INK}" stroke-width="2.5"/>`; }).join('');
+  return { key: cs.join(',') + '#' + a + b + flip + ask, styles: ['gorsel'], svg: svgDoc(640, hh * S + 28, body),
+    stem: `Şekildeki açınım çizgilerinden katlanarak bir küp yapılıyor. Küpte ${ask} yüzün tam karşısındaki yüz hangi renk olur?`, ...tc,
+    hint: 'Küpte karşılıklı iki yüz açınımda hiç yan yana durmaz. Aynı sırada, arada bir yüz bırakarak duran yüzlere bak.',
+    solution: `Açınımda aynı sırada, arada tam bir yüz bırakarak duran iki yüz küpte karşılıklı olur. Dörtlü sıranın iki yanında kalan yüzler de birbirinin karşısına gelir. Buna göre ${ask} yüzün karşısı ${ans} yüzdür.` };
+};
+
+// 22. Kâğıt katlama: 4×4'lük kâğıt ikiye (ya da dörde) katlanıp delinir; açılınca delikler kat yerine göre ayna gibi çoğalır.
+G.katlama = () => {
+  const dbl = GRADE >= 3 && R() < 0.4, vert = dbl || R() < 0.5; // vert: kat yeri dikey, sol yarı görünür
+  const rows = dbl || !vert ? 2 : 4, cols = dbl || vert ? 2 : 4;
+  const all = []; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) all.push([r, c]);
+  const H = sample(all, easy ? int(1, 2) : int(2, 3));
+  const mh = ([r, c]) => [r, 3 - c], mv = ([r, c]) => [3 - r, c], th = ([r, c]) => [r, c + 2], tv = ([r, c]) => [r + 2, c];
+  const uniq = (list) => [...new Set(list.map((p) => p.join(',')))].sort(), ks = (list) => uniq(list).join(' ');
+  const correct = dbl ? [...H, ...H.map(mh), ...H.map(mv), ...H.map((p) => mv(mh(p)))] : vert ? [...H, ...H.map(mh)] : [...H, ...H.map(mv)];
+  const drop = () => { const u = uniq(correct).map((s) => s.split(',').map(Number)); u.splice(int(0, u.length - 1), 1); return u; };
+  const wrongs = dbl ? [[...H, ...H.map(th), ...H.map(tv), ...H.map((p) => tv(th(p)))], [...H, ...H.map(mh)], [...H, ...H.map(mv)], [...H, ...H.map(mh), ...H.map(tv), ...H.map((p) => tv(mh(p)))], drop()]
+    : vert ? [[...H, ...H.map(th)], H, drop(), [...H, ...H.map(mh).map(([r, c]) => [3 - r, c])], drop()] : [[...H, ...H.map(tv)], H, drop(), [...H, ...H.map(mv).map(([r, c]) => [r, 3 - c])], drop()];
+  const mix = mixOptions(correct, wrongs, ks); if (!mix) return null;
+  const paper = (list, x, y, c, w = 4, hgt = 4) => `<rect x="${x}" y="${y}" width="${w * c}" height="${hgt * c}" fill="#fdf3d0" stroke="${INK}" stroke-width="2"/>` + uniq(list).map((s) => { const [r, q] = s.split(',').map(Number); return `<circle cx="${x + (q + 0.5) * c}" cy="${y + (r + 0.5) * c}" r="${c * 0.28}" fill="#ffffff" stroke="${INK}" stroke-width="2"/>`; }).join('');
+  const C = 30, fx = 320 - (cols * C) / 2, fy = 14, dash = `stroke="${INK}" stroke-width="3" stroke-dasharray="7 5"`;
+  let fold = paper(H, fx, fy, C, cols, rows);
+  if (vert) fold += `<line x1="${fx + cols * C}" y1="${fy - 6}" x2="${fx + cols * C}" y2="${fy + rows * C + 6}" ${dash}/>`;
+  if (dbl || !vert) fold += `<line x1="${fx - 6}" y1="${fy + rows * C}" x2="${fx + cols * C + 6}" y2="${fy + rows * C}" ${dash}/>`;
+  const oy = fy + rows * C + 34;
+  const body = fold + text('kat yeri: kesikli çizgi', 320, oy - 14, 13, 400) + optionRow(oy, 108, (i, x, y, s) => paper(mix.order[i], x + 10, y + 10, (s - 20) / 4));
+  return { key: ks(H) + '#' + (dbl ? 'd' : vert ? 'v' : 'h'), styles: ['gorsel'], svg: svgDoc(640, oy + 148, body),
+    stem: dbl ? 'Kare bir kâğıt önce ikiye, sonra bir daha ikiye katlandı (kesikli çizgiler kat yerleridir). Katlı hâldeyken gösterilen yerlerden delindi. Kâğıt tamamen açılınca nasıl görünür?'
+      : 'Kare bir kâğıt kesikli çizgiden ikiye katlandı ve katlı hâldeyken gösterilen yerlerden delindi. Kâğıt açılınca nasıl görünür?', choices: figChoices(), answer: mix.answer,
+    hint: 'Kat yeri bir ayna gibidir: kat yerine yakın delik, açılınca öbür tarafta da kat yerine yakın çıkar.',
+    solution: `Delik kâğıdın ${dbl ? 'dört' : 'iki'} katını birden deler; açılınca her delik kat yerine göre ayna görüntüsüyle çoğalır. ${H.length} delik ${uniq(correct).length} delik olur: ${mix.answer} şekli. Öbür şıklarda delikler ayna gibi değil kaydırılarak çoğaltılmış ya da bir delik unutulmuştur.` };
+};
+
+// 23. Şekil sayma: iç içe ve yan yana şekilleri eksiksiz sayma (küçükler, sonra birleşenler).
+G['sekil-sayma'] = () => {
+  const type = pick(easy ? ['serit', 'yelpaze'] : ['serit', 'yelpaze', 'yelpaze', 'kare']), col = pick(['#fff3c4', '#dbeafe', '#dcfce7', '#fde2e2', '#ede9fe', '#ffffff']), flip = R() < 0.5;
+  const line = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="2.5"/>`;
+  let body, ans, what, sol, key;
+  if (type === 'serit') {
+    const k = easy ? int(2, 3) : mid ? int(3, 4) : int(4, 5), w = 420 / k, x0 = 110, y0 = 30, hh = 90; ans = k * (k + 1) / 2; what = 'dikdörtgen';
+    body = `<rect x="${x0}" y="${y0}" width="420" height="${hh}" fill="${col}" stroke="${INK}" stroke-width="2.5"/>` + Array.from({ length: k - 1 }, (_, i) => line(x0 + (i + 1) * w, y0, x0 + (i + 1) * w, y0 + hh)).join('');
+    sol = `Tek parçalılar ${k}, iki parçalılar ${k - 1}${k > 2 ? `, üç parçalılar ${k - 2}` : ''}${k > 3 ? `, dört parçalılar ${k - 3}` : ''}${k > 4 ? ', beş parçalı 1' : ''}: toplam ${ans} dikdörtgen.`; key = 's' + k;
+  } else if (type === 'yelpaze') {
+    const k = easy ? 1 : mid ? int(1, 2) : int(2, 4), cut = GRADE >= 3 && k <= 3 && R() < 0.4, ax = 320, ay = flip ? 160 : 20, by = flip ? 20 : 160, bx0 = 130, bw = 380;
+    ans = (k + 1) * (k + 2) / 2 * (cut ? 2 : 1); what = 'üçgen';
+    body = poly([[ax, ay], [bx0, by], [bx0 + bw, by]], col) + Array.from({ length: k }, (_, i) => line(ax, ay, bx0 + (i + 1) * bw / (k + 1), by)).join('');
+    if (cut) { const my = (ay + by) / 2; body += line((ax + bx0) / 2, my, (ax + bx0 + bw) / 2, my); }
+    sol = `Tepeden inen çizgiler tabanı ${k + 1} parçaya ayırır. Tabanda yan yana 1, 2, … parça alan üçgenler: ${Array.from({ length: k + 1 }, (_, i) => k + 1 - i).join(' + ')} = ${(k + 1) * (k + 2) / 2}.${cut ? ` Aradaki çizgi, tepesi aynı olan bir o kadar küçük üçgen daha oluşturur: ${(k + 1) * (k + 2) / 2} × 2 = ${ans}.` : ''}`; key = 'y' + k + cut;
+  } else {
+    const [a, b] = pick(mid ? [[2, 2]] : [[2, 2], [2, 3], [3, 3]]), c = 60, x0 = 320 - b * c / 2, y0 = 16; what = 'kare';
+    const big = []; for (let s = 1; s <= Math.min(a, b); s++) big.push([s, (a - s + 1) * (b - s + 1)]);
+    ans = big.reduce((t, [, v]) => t + v, 0);
+    body = `<rect x="${x0}" y="${y0}" width="${b * c}" height="${a * c}" fill="${col}" stroke="${INK}" stroke-width="2.5"/>` + Array.from({ length: b - 1 }, (_, i) => line(x0 + (i + 1) * c, y0, x0 + (i + 1) * c, y0 + a * c)).join('') + Array.from({ length: a - 1 }, (_, i) => line(x0, y0 + (i + 1) * c, x0 + b * c, y0 + (i + 1) * c)).join('');
+    sol = `${big.map(([s, v]) => `${s}×${s} boyunda ${v}`).join(', ')}: toplam ${ans} kare.`; key = 'k' + a + b;
+  }
+  const nc = numChoices(ans, 1, 1);
+  return { key: key + col + (type === 'yelpaze' ? flip : ''), styles: ['gorsel'], svg: svgDoc(640, type === 'kare' ? 212 : 180, body),
+    stem: `Şekilde irili ufaklı toplam kaç ${what} vardır?`, choices: nc.choices, answer: nc.answer,
+    hint: 'Önce en küçükleri say. Sonra yan yana iki parçadan oluşanları, sonra üç parçadan oluşanları say; en son hepsini kaplayanı ekle.', solution: sol };
+};
+
+// 24. Aynısını bulma: çevrilmemiş, tıpatıp aynı olan; yanlışlarda tek kare kaymış ya da rengi değişmiştir.
+G.aynisi = () => {
+  const n = easy ? 3 : mid ? 4 : 5, cs = sample(CN, easy ? 2 : 3), m = chiralGrid(n, cs);
+  const recolor = () => { const t = m.map((r) => [...r]); const cells = []; t.forEach((row, r) => row.forEach((v, c) => { if (v) cells.push([r, c]); })); const [r, c] = pick(cells); t[r][c] = pick(cs.filter((x) => x !== t[r][c])); return t; };
+  const mix = mixOptions(m, [nudge(m), recolor(), nudge(m), recolor(), nudge(m), recolor()], sig); if (!mix) return null;
+  const body = grid(m, 265, 12, 110) + optionRow(150, 110, (i, x, y, s) => grid(mix.order[i], x + 8, y + 8, s - 16));
+  return { key: sig(m), styles: ['gorsel'], svg: svgDoc(640, 300, body),
+    stem: 'Üstteki şeklin tıpatıp aynısı hangisidir?', choices: figChoices(), answer: mix.answer,
+    hint: 'Şıklar birbirine çok benziyor. Sıra sıra, kare kare karşılaştır; hem yerine hem rengine bak.',
+    solution: `Bütün kareleri yeri ve rengiyle tutan şekil ${mix.answer} şeklidir. Öbürlerinde bir kare başka yerdedir ya da rengi farklıdır.` };
+};
+
+// 25. Görsel hafıza: şekiller kısa süre gösterilir, sonra kaybolur ve soru sorulur (uygulama: tarzı 'hafiza' olan soruda
+// görsel 10 saniye görünür, sonra gizlenir; soru ve şıklar ondan sonra çıkar). Her şeklin türü de rengi de tektir.
+G.hafiza = () => {
+  const k = easy ? 3 : mid ? 4 : pick([5, 5, 6]), ks = sample(SHAPES, k), cs = sample(CN, k), items = ks.map((s, i) => ({ k: s, c: cs[i] }));
+  const nm = (d) => `${d.c} ${KNAME[d.k]}`, cols = k <= 4 ? k : 3, rowsN = Math.ceil(k / cols), S = 120;
+  const fake = shuffle(items.flatMap((a) => items.filter((b) => b !== a).map((b) => ({ k: a.k, c: b.c }))));
+  const type = pick(easy ? ['vardi', 'renk', 'yer'] : ['vardi', 'yoktu', 'renk', 'sekil', 'yer', 'yer']);
+  const t = pick(items), ti = items.indexOf(t);
+  let stem, tc, sol;
+  if (type === 'vardi') { stem = 'Az önce gördüğün şekiller arasında hangisi vardı?'; tc = textChoices(nm(t), fake.map(nm)); sol = `${nm(t)} vardı. Öbür şıklardaki şekillerin rengi başkaydı.`; }
+  else if (type === 'yoktu') { const f = fake[0]; stem = 'Az önce gördüğün şekiller arasında hangisi yoktu?'; tc = textChoices(nm(f), shuffle(items).map(nm)); sol = `${nm(f)} yoktu: ${KNAME[f.k]} ${items.find((d) => d.k === f.k).c} renkliydi.`; }
+  else if (type === 'renk') { stem = `Az önce gördüğün şekillerden ${KNAME[t.k]} hangi renkti?`; tc = textChoices(t.c, shuffle(cs.filter((c) => c !== t.c))); sol = `${KNAME[t.k][0].toLocaleUpperCase('tr') + KNAME[t.k].slice(1)} ${t.c} renkliydi.`; }
+  else if (type === 'sekil') { stem = `Az önce gördüğün şekillerden ${t.c} olan hangisiydi?`; tc = textChoices(KNAME[t.k], shuffle(ks.filter((s) => s !== t.k)).map((s) => KNAME[s])); sol = `${t.c[0].toLocaleUpperCase('tr') + t.c.slice(1)} olan şekil ${KNAME[t.k]} idi.`; }
+  else { const row = Math.floor(ti / cols), pos = ti % cols + 1; stem = `Az önce gördüğün şekillerden ${rowsN > 1 ? (row === 0 ? 'üst sırada ' : 'alt sırada ') : ''}soldan ${pos}. şekil hangisiydi?`; tc = textChoices(nm(t), shuffle(items.filter((d) => d !== t)).map(nm)); sol = `${rowsN > 1 ? (row === 0 ? 'Üst sırada soldan' : 'Alt sırada soldan') : 'Soldan'} ${pos}. şekil ${nm(t)} idi.`; }
+  if (!tc) return null;
+  const x0 = (640 - cols * S) / 2;
+  const body = items.map((d, i) => { const x = x0 + (i % cols) * S, y = 14 + Math.floor(i / cols) * S; return box(x + 8, y + 8, S - 16, S - 16) + cell(d, x, y, S); }).join('');
+  return { key: items.map((d) => d.k + '.' + d.c).join(',') + '#' + type + ti, styles: ['gorsel', 'hafiza'], svg: svgDoc(640, rowsN * S + 28, body), stem, ...tc,
+    hint: 'Bir dahaki sefere şekillere bakarken içinden sırayla söyle: "mavi yıldız, kırmızı daire…" Söylemek akılda tutmayı kolaylaştırır.',
+    solution: `${sol} Şekiller sırayla şunlardı: ${items.map(nm).join(', ')}.` };
+};
+
 // ---------------------------------------------------------------- zor seviye (3. sınıf, --hard)
 // Velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor" (ilk gün 56 sorunun 52'si doğru, soru başına ortanca 12 sn).
 // Her konunun daha zor bir üreteci: daha büyük şekiller, iki-üç kurallı örüntüler, döndürme + ayna, artışı değişen diziler,
@@ -908,7 +1119,7 @@ function build(topic, count, skip = new Set()) {
   }
   return out;
 }
-const topics = ONLY ? String(ONLY).split(',') : Object.keys(G);
+const topics = ONLY ? String(ONLY).split(',') : Object.keys(GEN);
 
 if (SAMPLE) {
   const dir = path.resolve(String(SAMPLE)); fs.mkdirSync(dir, { recursive: true });

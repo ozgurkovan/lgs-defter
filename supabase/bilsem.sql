@@ -38,3 +38,21 @@ from generate_series(1, 3) g,
   ('farkli-kelime',   'Sözel',   'Farklı olan kelime',        'Bir grup kelime içinde ötekilerle aynı gruba girmeyeni bulur.', 16)
 ) as t(slug, unit, name, kazanim, sort)
 on conflict (id) do nothing;
+
+-- 2026-12-08 (velinin sorusu: "başka bulamadığın tarz var mı acaba?"): kaynak listeleriyle karşılaştırınca eksik kalan dokuz
+-- başlık. Görsel hafıza sorularında şekiller 10 saniye gösterilir, sonra kaybolur (app.js, bilsemIsMemory).
+insert into public.topics (id, subject, unit, name, kazanim, grade, curriculum, sort)
+select 'bilsem.g' || g || '.' || t.slug, 'bilsem', t.unit, t.name, t.kazanim, g, 'tr-bilsem', t.sort
+from generate_series(1, 3) g,
+(values
+  ('eksik-parca',  'Görsel', 'Eksik parça',     'Bir desenin eksik kalan parçasını seçenekler arasından bulur.', 17),
+  ('golge',        'Görsel', 'Gölge',           'Bir şeklin gölgesini (siyah görüntüsünü) bulur.', 18),
+  ('cark',         'Görsel', 'Çark döndürme',   'Dönen bir çarkta şekillerin yeni yerini bulur.', 19),
+  ('ustten',       'Görsel', 'Üstten görünüm',  'Küplerden yapılmış bir yapının üstten görünümünü bulur.', 20),
+  ('kup-acinimi',  'Görsel', 'Küp açınımı',     'Açık hâli verilen küpte karşılıklı yüzleri bulur.', 21),
+  ('katlama',      'Görsel', 'Kâğıt katlama',   'Katlanıp delinen kâğıdın açılmış hâlini bulur.', 22),
+  ('sekil-sayma',  'Görsel', 'Şekil sayma',     'İç içe çizilmiş bir şekilde kaç üçgen, kare ya da dikdörtgen olduğunu bulur.', 23),
+  ('aynisi',       'Görsel', 'Aynısını bulma',  'Birbirine çok benzeyen şekiller arasında örnekle aynı olanı bulur.', 24),
+  ('hafiza',       'Hafıza', 'Görsel hafıza',   'Kısa süre gösterilen şekilleri aklında tutar, kaybolduktan sonra sorulanı hatırlar.', 25)
+) as t(slug, unit, name, kazanim, sort)
+on conflict (id) do nothing;

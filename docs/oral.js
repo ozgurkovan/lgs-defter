@@ -19,9 +19,15 @@ const ORAL_KINDS = {
   benzetme: { name: 'Sözel benzetme' },
   anlat: { name: 'Anlatma' },
   dizi: { name: 'Kelime tekrarı', span: true, start: [3, 3, 4], max: 6 },
+  // 2026-12-08 (velinin sorusu: "başka bulamadığın tarz var mı"): mülakat anlatımlarında geçen üç tür daha.
+  dinle: { name: 'Dinleme' },
+  sirala: { name: 'Olay sıralama' },
+  deyim: { name: 'Deyim ve duygu' },
 };
-// Bir çalışmadaki sıra: kolay bir tekrar sorusuyla başlar (ilk başarı), sözlü türler dönüşümlü gelir.
-const ORAL_ORDER = ['sayi', 'benzerlik', 'kelime', 'neden', 'ters', 'fark', 'benzetme', 'anlat', 'dizi', 'neden', 'benzerlik', 'kelime'];
+// Bir çalışmadaki sıra: kolay bir tekrar sorusuyla başlar (ilk başarı), sözlü türler dönüşümlü gelir. On iki türün her biri
+// bir kez. Bedava planda 10 soru geldiği için baştaki sayı tekrarından sonrası her çalışma gününde bir kaydırılır
+// (oralBuild): hiçbir tür hep dışarıda kalmaz.
+const ORAL_ORDER = ['sayi', 'benzerlik', 'dinle', 'neden', 'ters', 'fark', 'sirala', 'anlat', 'dizi', 'deyim', 'benzetme', 'kelime'];
 const ORAL_SESSION = 12;
 const ORAL_RATING = { 2: 'Tam cümleyle anlattı', 1: 'Kısa cevap verdi', 0: 'Bugün olmadı' };
 const ORAL_COLOR = { 2: 'var(--green)', 1: 'var(--amber)', 0: 'var(--muted, #999)' };
@@ -37,6 +43,9 @@ const ORAL_TIP = {
   sayi: 'Saniyede bir sayı, düz bir sesle ve yalnızca bir kez okuyun. Siz bitirince çocuk aynı sırayla tekrar eder.',
   ters: 'Saniyede bir sayı, yalnızca bir kez okuyun. Çocuk sondan başa doğru söyler. Örnek: "2, 7" derseniz cevap "7, 2".',
   dizi: 'Saniyede bir kelime, düz bir sesle ve yalnızca bir kez okuyun. Siz bitirince çocuk aynı sırayla tekrar eder.',
+  dinle: 'Metni sakin bir sesle, yalnızca bir kez okuyun; soruyu ise iki kez okuyabilirsiniz. Ayrıntıların hepsini tam cümleyle söylediyse tam cevaptır; biri eksikse "Başka ne hatırlıyorsun?" diye bir kez sorun.',
+  sirala: 'Olayları yavaşça, bir kez okuyun. Çocuk sırayı kendi cümleleriyle anlatsın; yalnızca kelime sayarsa "Önce ne oldu, sonra ne oldu, anlatır mısın?" deyin.',
+  deyim: 'Deyimi bilmiyorsa anlamını siz söyleyin ve bir örnek isteyin; bu da çalışmadır. Duygu sorularında doğru tek cevap yoktur: duyguyu adlandırması ve ne yapacağını cümleyle anlatması tam cevaptır.',
 };
 
 // [anahtar, sesli okunacak soru, iyi bir cevapta ne olur]
@@ -257,6 +266,87 @@ const ORAL_BANK = {
     ['tatil', 'Unutamadığın bir günü anlat: neredeydin, kimler vardı, ne oldu?', 'Yer, kişiler ve olay sırasıyla.'],
     ['icat', 'İnsanların işini kolaylaştıracak bir şey icat etsen ne olurdu? Nasıl çalışırdı?', 'İcadın ne işe yaradığı ve nasıl çalıştığı.'],
   ],
+  // Dinleme (2026-12-08, velinin sorusu: "başka bulamadığın tarz var mı"): kısa metin bir kez okunur, ayrıntı sorulur.
+  dinle: [
+    ['elif-fidan', 'Kısa bir metin okuyacağım, iyi dinle. "Elif cumartesi sabahı dedesiyle bahçeye üç fidan dikti: bir elma, bir kiraz, bir de ceviz. En çok suyu ceviz fidanına verdi, çünkü en küçüğü oydu." Elif kaç fidan dikti? En çok suyu hangisine verdi, neden?', 'Üç fidan dikti. En çok suyu ceviz fidanına verdi, çünkü en küçüğü oydu.'],
+    ['kerem-ucurtma', 'Kısa bir metin okuyacağım, iyi dinle. "Kerem kırmızı uçurtmasını tepeye götürdü. Rüzgâr önce hiç esmedi, Kerem bekledi. Öğleden sonra rüzgâr çıkınca uçurtma ağaçlardan bile yükseğe çıktı." Uçurtma ne renkti? Kerem neden bekledi?', 'Kırmızıydı. Rüzgâr esmediği için bekledi; uçurtma rüzgârsız uçmaz.'],
+    ['firin-simit', 'Kısa bir metin okuyacağım, iyi dinle. "Fırıncı Hasan Usta her sabah saat beşte kalkar. Önce simitleri, sonra ekmekleri pişirir. Simitleri önce pişirir, çünkü okula giden çocuklar erkenden gelir." Hasan Usta saat kaçta kalkar? Neden önce simit pişirir?', 'Saat beşte kalkar. Okula giden çocuklar erkenden geldiği için önce simit pişirir.'],
+    ['kedi-yagmur', 'Kısa bir metin okuyacağım, iyi dinle. "Gri bir kedi yağmurdan kaçıp bir arabanın altına girdi. Zeynep ona bir kutu ve eski bir havlu getirdi. Kedi kutuya girince mırlamaya başladı." Kedi nereye saklanmıştı? Zeynep ona neler getirdi?', 'Arabanın altına saklanmıştı. Zeynep bir kutu ve eski bir havlu getirdi.'],
+    ['kutuphane-kart', 'Kısa bir metin okuyacağım, iyi dinle. "Ali kütüphaneden iki kitap aldı: biri uzayla, öteki balinalarla ilgiliydi. Kitapları on beş gün sonra geri vermesi gerekiyordu. Ali önce balina kitabını okudu." Ali kaç kitap aldı, konuları neydi? Kaç gün sonra geri verecekti?', 'İki kitap: biri uzay, biri balinalar. On beş gün sonra geri verecekti.'],
+    ['pazar-domates', 'Kısa bir metin okuyacağım, iyi dinle. "Annem pazardan iki kilo domates, bir kilo biber ve bir demet maydanoz aldı. Eve gelince torbanın yırtıldığını gördü ama hiçbir şey düşmemişti." Annem pazardan neler aldı? Eve gelince ne gördü?', 'İki kilo domates, bir kilo biber, bir demet maydanoz. Torbanın yırtıldığını gördü ama bir şey düşmemişti.'],
+    ['karinca-yuva', 'Kısa bir metin okuyacağım, iyi dinle. "Karıncalar yaz boyunca yuvalarına yiyecek taşır. Kışın dışarı çıkmazlar, biriktirdiklerini yerler. Bir karınca kendi ağırlığından çok daha ağır bir şeyi taşıyabilir." Karıncalar yazın ne yapar? Kışın neden dışarı çıkmazlar?', 'Yazın yuvaya yiyecek taşırlar. Kışın soğukta dışarı çıkmaz, biriktirdiklerini yerler.'],
+    ['tren-istasyon', 'Kısa bir metin okuyacağım, iyi dinle. "Tren istasyona on dakika geç geldi. Defne ile babası üçüncü vagona bindi. Defne cam kenarına oturdu, çünkü yol boyunca gölü görmek istiyordu." Tren kaç dakika geç geldi? Defne neden cam kenarına oturdu?', 'On dakika geç geldi. Defne yol boyunca gölü görmek istediği için cam kenarına oturdu.'],
+    ['kardan-adam', 'Kısa bir metin okuyacağım, iyi dinle. "Çocuklar bahçede bir kardan adam yaptı. Burnuna havuç, gözlerine iki düğme koydular, boynuna yeşil bir atkı sardılar. Ertesi gün güneş çıkınca kardan adam küçüldü." Kardan adamın burnu, gözleri ve atkısı nasıldı? Ertesi gün neden küçüldü?', 'Burnu havuç, gözleri iki düğme, atkısı yeşildi. Güneş çıkınca kar eridiği için küçüldü.'],
+    ['okul-gezi', 'Kısa bir metin okuyacağım, iyi dinle. "Sınıfımız perşembe günü müzeye gitti. Otobüste yirmi dört öğrenci ve iki öğretmen vardı. En çok ilgi çeken şey eski bir geminin maketiydi." Gezi hangi gündü? Otobüste kimler vardı? En çok neyi beğendiler?', 'Perşembe günü. Yirmi dört öğrenci ve iki öğretmen vardı. En çok eski bir geminin maketini beğendiler.'],
+    ['ari-bal', 'Kısa bir metin okuyacağım, iyi dinle. "Arılar çiçeklerden bal özü toplar ve kovana taşır. Bir kavanoz bal için binlerce çiçeğe konmaları gerekir. Arılar çiçekten çiçeğe gezerken bitkilerin meyve vermesine de yardım eder." Arılar çiçeklerden ne toplar? Bitkilere nasıl yardım ederler?', 'Bal özü toplarlar. Çiçekten çiçeğe gezerken bitkilerin meyve vermesine yardım ederler.'],
+    ['bisiklet-lastik', 'Kısa bir metin okuyacağım, iyi dinle. "Mert\'in bisikletinin arka lastiği patladı. Mert bisikleti eve kadar elinde götürdü. Akşam ablasıyla birlikte lastiği yamadılar, sabah yeniden bindi." Hangi lastik patladı? Mert bisikleti eve nasıl götürdü? Lastiği kiminle yamadı?', 'Arka lastik patladı. Bisikleti elinde götürdü. Ablasıyla birlikte yamadı.'],
+    ['balikci-ag', 'Kısa bir metin okuyacağım, iyi dinle. "Balıkçı Osman sabah erkenden denize açıldı. Ağına yedi balık takıldı ama en küçük ikisini denize geri bıraktı. Büyüsünler diye böyle yaptığını söyledi." Ağa kaç balık takıldı? Osman kaçını geri bıraktı, neden?', 'Yedi balık takıldı. En küçük ikisini büyüsünler diye geri bıraktı.'],
+    ['dogum-gunu', 'Kısa bir metin okuyacağım, iyi dinle. "Selin\'in doğum gününe altı arkadaşı geldi. Pasta çilekliydi. Selin hediyeler içinde en çok yapbozu sevdi ve o akşam yarısını tamamladı." Doğum gününe kaç kişi geldi? Pasta nasıldı? Selin en çok hangi hediyeyi sevdi?', 'Altı arkadaşı geldi. Pasta çilekliydi. En çok yapbozu sevdi.'],
+    ['yildiz-gece', 'Kısa bir metin okuyacağım, iyi dinle. "Köyde geceleri gökyüzünde şehirdekinden çok daha fazla yıldız görünür. Çünkü şehrin ışıkları gökyüzünü aydınlatır ve sönük yıldızlar seçilmez. Yıldızlar gündüz de yerindedir ama güneş ışığı yüzünden görünmez." Köyde neden daha çok yıldız görünür? Yıldızlar gündüz nerededir?', 'Şehir ışıkları olmadığı için sönük yıldızlar da görünür. Yıldızlar gündüz de yerindedir; güneş ışığı yüzünden görünmez.'],
+    ['corba-tuz', 'Kısa bir metin okuyacağım, iyi dinle. "Babam mercimek çorbası yaptı. İçine soğan, havuç ve patates koydu ama tuz atmayı unuttu. Sofrada herkes çorbasına kendi tuzunu ekledi." Çorbanın içinde neler vardı? Babam neyi unuttu?', 'Mercimek, soğan, havuç ve patates vardı. Tuz atmayı unuttu.'],
+    ['kopek-top', 'Kısa bir metin okuyacağım, iyi dinle. "Karabaş adlı köpek parkta sarı bir top buldu. Topu ağzına alıp sahibine götürdü. Sahibi topu üç kez attı, Karabaş üçünde de geri getirdi." Köpeğin adı neydi? Top ne renkti? Sahibi topu kaç kez attı?', 'Adı Karabaş\'tı. Top sarıydı. Sahibi üç kez attı.'],
+    ['yaprak-sonbahar', 'Kısa bir metin okuyacağım, iyi dinle. "Sonbaharda bazı ağaçların yaprakları sararır ve dökülür. Ağaç böylece kışın daha az su harcar. Çam gibi ağaçların yaprakları ise kışın da yeşil kalır." Yapraklar hangi mevsimde dökülür? Ağaca ne faydası olur? Hangi ağaç kışın da yeşil kalır?', 'Sonbaharda dökülür. Ağaç kışın daha az su harcar. Çam kışın da yeşil kalır.'],
+    ['mektup-posta', 'Kısa bir metin okuyacağım, iyi dinle. "Ece, başka şehirde yaşayan kuzenine bir mektup yazdı. Zarfın içine bir de kendi çizdiği resmi koydu. Mektup dört gün sonra kuzenine ulaştı." Ece kime mektup yazdı? Zarfa başka ne koydu? Mektup kaç günde ulaştı?', 'Başka şehirde yaşayan kuzenine. Zarfa kendi çizdiği resmi koydu. Dört günde ulaştı.'],
+    ['kaplumbaga-yol', 'Kısa bir metin okuyacağım, iyi dinle. "Yolun ortasında bir kaplumbağa duruyordu. Emre onu iki eliyle tutup gittiği yöndeki çimenlere bıraktı. Geldiği yöne bıraksaydı kaplumbağa yeniden yola çıkardı." Emre kaplumbağayı nereye bıraktı? Neden geldiği yöne bırakmadı?', 'Gittiği yöndeki çimenlere bıraktı. Geldiği yöne bıraksaydı yeniden yola çıkardı.'],
+    ['gokkusagi', 'Kısa bir metin okuyacağım, iyi dinle. "Yağmur dinip güneş açınca gökyüzünde gökkuşağı belirdi. Gökkuşağını görmek için güneşi arkamıza almamız gerekir. Yedi rengi vardır; en üstte kırmızı durur." Gökkuşağı ne zaman belirdi? Görmek için nasıl durmalıyız? En üstteki renk hangisidir?', 'Yağmur dinip güneş açınca. Güneşi arkamıza almalıyız. En üstte kırmızı vardır.'],
+    ['sinema-bilet', 'Kısa bir metin okuyacağım, iyi dinle. "Ailece sinemaya gittik. Dört bilet aldık, film saat ikide başladı. Kardeşim filmin ortasında uyuyakaldı, sonunu ona eve dönerken ben anlattım." Kaç bilet aldık? Film saat kaçta başladı? Kardeşime ne oldu?', 'Dört bilet. Film saat ikide başladı. Kardeşim filmin ortasında uyuyakaldı.'],
+    ['kus-yuva', 'Kısa bir metin okuyacağım, iyi dinle. "Balkonumuzdaki saksının arkasına bir kumru yuva yaptı. Yuvada iki yumurta vardı. Yavrular çıkana kadar balkona çok az çıktık, çünkü anne kuşu korkutmak istemedik." Kuş yuvayı nereye yaptı? Kaç yumurta vardı? Balkona neden az çıktık?', 'Saksının arkasına yaptı. İki yumurta vardı. Anne kuşu korkutmamak için az çıktık.'],
+    ['deniz-kabuk', 'Kısa bir metin okuyacağım, iyi dinle. "Deniz kıyısında yürürken Nil beş deniz kabuğu topladı. En büyüğünü kulağına dayayınca uğultu duydu. Kabukların üçünü anneannesine götürdü." Nil kaç kabuk topladı? En büyüğüyle ne yaptı? Kaçını anneannesine götürdü?', 'Beş kabuk topladı. En büyüğünü kulağına dayayıp uğultu duydu. Üçünü anneannesine götürdü.'],
+  ],
+  // Olay sıralama: karışık söylenen olayları oluş sırasına koyar ve nedenini söyler.
+  sirala: [
+    ['ekmek', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Ekmek fırında pişti. Hamur yoğruldu. Buğday değirmende un oldu. Ekmek sofraya geldi."', 'Buğday un oldu, hamur yoğruldu, ekmek fırında pişti, sofraya geldi.'],
+    ['fidan', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Ağaç meyve verdi. Tohum toprağa ekildi. Fidan büyüyüp ağaç oldu. Tohum filizlendi."', 'Tohum ekildi, filizlendi, fidan büyüyüp ağaç oldu, ağaç meyve verdi.'],
+    ['sabah', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Okula vardım. Kahvaltı ettim. Uyandım. Evden çıktım."', 'Uyandım, kahvaltı ettim, evden çıktım, okula vardım.'],
+    ['yagmur', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Yerde su birikintileri oluştu. Gökyüzü bulutlandı. Yağmur yağdı. Güneş açınca birikintiler kurudu."', 'Gökyüzü bulutlandı, yağmur yağdı, su birikintileri oluştu, güneş açınca kurudu.'],
+    ['mektup', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Postacı mektubu getirdi. Mektubu zarfa koydum. Mektubu yazdım. Zarfı posta kutusuna attım."', 'Mektubu yazdım, zarfa koydum, posta kutusuna attım, postacı götürüp teslim etti.'],
+    ['kelebek', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Tırtıl koza ördü. Kelebek kozadan çıktı. Yumurtadan tırtıl çıktı. Tırtıl yaprak yiyerek büyüdü."', 'Yumurtadan tırtıl çıktı, yaprak yiyerek büyüdü, koza ördü, kozadan kelebek çıktı.'],
+    ['corba', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Çorbayı kâselere koyduk. Sebzeleri doğradık. Tencereyi ocağa koyup pişirdik. Sebzeleri yıkadık."', 'Sebzeleri yıkadık, doğradık, tencerede pişirdik, kâselere koyduk.'],
+    ['dis', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Ağzımı çalkaladım. Fırçaya macun sürdüm. Dişlerimi fırçaladım. Fırçayı yıkayıp yerine koydum."', 'Macun sürdüm, dişlerimi fırçaladım, ağzımı çalkaladım, fırçayı yıkayıp yerine koydum.'],
+    ['kardan-adam', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Kardan adam eridi. Kar yağdı. Kardan adama havuçtan burun taktık. Kartopunu yuvarlayıp büyüttük."', 'Kar yağdı, kartopunu yuvarlayıp büyüttük, havuçtan burun taktık, sonra kardan adam eridi.'],
+    ['kitap', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Kitabı kütüphaneye geri verdim. Rafları gezip bir kitap seçtim. Kitabı evde okudum. Görevli kitabı adıma kaydetti."', 'Kitabı seçtim, görevli kaydetti, evde okudum, geri verdim.'],
+    ['pasta', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Mumları üfledim. Pastayı fırından çıkardık. Pastayı kesip dağıttık. Pastanın üstüne mum diktik."', 'Pastayı fırından çıkardık, mum diktik, mumları üfledim, kesip dağıttık.'],
+    ['civciv', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Civciv büyüyüp tavuk oldu. Yumurta çatladı. Tavuk yumurtanın üstüne yattı. Civciv yumurtadan çıktı."', 'Tavuk yumurtaya yattı, yumurta çatladı, civciv çıktı, büyüyüp tavuk oldu.'],
+    ['camasir', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Çamaşırları katlayıp dolaba koyduk. Çamaşırları ipe astık. Kirli çamaşırları makineye attık. Çamaşırlar kurudu."', 'Makineye attık, ipe astık, kurudu, katlayıp dolaba koyduk.'],
+    ['bisiklet', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Dizime yara bandı yapıştırdım. Bisikletten düştüm. Dizimi suyla yıkadım. Bisiklete binip hızlandım."', 'Bisiklete bindim, düştüm, dizimi yıkadım, yara bandı yapıştırdım.'],
+    ['alisveris', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Kasada parayı ödedik. Alacaklarımızı sepete koyduk. Evde alışveriş listesi yazdık. Poşetleri eve taşıdık."', 'Liste yazdık, alacaklarımızı sepete koyduk, kasada ödedik, poşetleri eve taşıdık.'],
+    ['resim', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Resmi duvara astık. Kurşun kalemle çizdim. Boyaların kurumasını bekledim. Resmi boyadım."', 'Kalemle çizdim, boyadım, kurumasını bekledim, duvara astık.'],
+    ['cay', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Çay demlendi. Su kaynadı. Çaydanlığa su koyduk. Çayı bardaklara doldurduk."', 'Su koyduk, su kaynadı, çay demlendi, bardaklara doldurduk.'],
+    ['gun', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Yıldızlar göründü. Güneş doğdu. Güneş battı. Öğle oldu, güneş tepeye çıktı."', 'Güneş doğdu, öğle oldu, güneş battı, yıldızlar göründü.'],
+    ['mac', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Hakem bitiş düdüğünü çaldı. Takımlar sahaya çıktı. İlk gol atıldı. Oyuncular birbirini tebrik etti."', 'Takımlar sahaya çıktı, gol atıldı, hakem bitiş düdüğünü çaldı, oyuncular tebrik etti.'],
+    ['ev', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Çatı yapıldı. Temel kazıldı. Aile eve taşındı. Duvarlar örüldü."', 'Temel kazıldı, duvarlar örüldü, çatı yapıldı, aile taşındı.'],
+    ['doktor', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Doktor ilaç yazdı. Boğazım ağrımaya başladı. İlacı içince iyileştim. Doktor boğazıma baktı."', 'Boğazım ağrıdı, doktor baktı, ilaç yazdı, ilacı içince iyileştim.'],
+    ['kazak', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Yün iplik oldu. Koyunun yünü kırkıldı. Kazağı giydim. İplikten kazak örüldü."', 'Koyunun yünü kırkıldı, yün iplik oldu, kazak örüldü, kazağı giydim.'],
+    ['yolculuk', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Otobüs yola çıktı. Bavulumuzu hazırladık. Dedemlerin evine vardık. Otobüs bileti aldık."', 'Bavulu hazırladık, bilet aldık, otobüs yola çıktı, dedemlerin evine vardık.'],
+    ['bal', 'Olayları karışık söyleyeceğim; sen oluş sırasına göre anlat. "Balı kavanoza koyduk. Arı çiçeğe kondu. Arıcı peteği kovandan aldı. Arı bal özünü kovana taşıdı."', 'Arı çiçeğe kondu, bal özünü kovana taşıdı, arıcı peteği aldı, balı kavanoza koyduk.'],
+  ],
+  // Deyim ve duygu: bir deyimin anlamını kendi sözleriyle açıklar ya da bir durumda kişinin ne hissettiğini söyler.
+  deyim: [
+    ['kulak-kabartmak', '"Kulak kabartmak" ne demektir? Bir cümle içinde kullan.', 'Belli etmeden dikkatle dinlemek. Örnek: "Yan odadaki konuşmaya kulak kabarttım."'],
+    ['goz-atmak', '"Göz atmak" ne demektir? Bir cümle içinde kullan.', 'Kısaca, çabucak bakmak. Örnek: "Ödevime bir göz atar mısın?"'],
+    ['etekleri-zil', '"Etekleri zil çalmak" ne demektir? Sen en son ne zaman böyle oldun?', 'Çok sevinmek. Kendi yaşadığı sevinçli bir anı anlatır.'],
+    ['burnu-havada', '"Burnu havada" biri nasıl davranır?', 'Kendini beğenir, başkalarını küçük görür.'],
+    ['pabucu-dama', '"Pabucu dama atılmak" ne demektir? Bir örnek ver.', 'Yerine başkası sevilince gözden düşmek. Örnek: yeni oyuncak gelince eskisinin unutulması.'],
+    ['kulagi-delik', '"Kulağı delik" biri nasıl biridir?', 'Olan biteni herkesten önce duyan kişidir.'],
+    ['dort-gozle', '"Dört gözle beklemek" ne demektir? Sen neyi dört gözle beklersin?', 'Çok isteyerek, sabırsızlıkla beklemek. Kendi beklediği bir şeyi söyler.'],
+    ['ipe-un', '"İpe un sermek" ne demektir? Bir örnek ver.', 'Bir işi yapmamak için bahane bulmak. Örnek: odasını toplamamak için hep başka iş çıkarmak.'],
+    ['agzi-kulak', '"Ağzı kulaklarına varmak" ne demektir?', 'Çok sevindiği için yüzünün kocaman gülmesi.'],
+    ['kafa-patlat', '"Kafa patlatmak" ne demektir? Sen neye kafa patlattın?', 'Bir şeyi çözmek için çok düşünmek. Kendi uğraştığı bir soruyu ya da işi anlatır.'],
+    ['el-ele', '"El ele vermek" ne demektir? Bir örnek ver.', 'Bir işi birlikte, yardımlaşarak yapmak. Örnek: sınıfça el ele verip bahçeyi temizlemek.'],
+    ['goz-kulak', '"Göz kulak olmak" ne demektir? Sen kime ya da neye göz kulak oldun?', 'Birini ya da bir şeyi korumak, ona dikkat etmek. Kendi örneğini verir (kardeşi, çiçek, evcil hayvan).'],
+    ['kulak-asmamak', '"Kulak asmamak" ne demektir? Bir cümle içinde kullan.', 'Söyleneni önemsememek, dinlememek. Örnek: "Uyarılara kulak asmadı, üşüttü."'],
+    ['dilinin-ucunda', '"Dilimin ucunda" dediğimizde ne anlatmak isteriz?', 'Bildiğimiz bir şeyi o an hatırlayamadığımızı, söylemek üzere olduğumuzu.'],
+    ['oyuncak-kirildi', 'Arkadaşının en sevdiği oyuncağı kırıldı ve gözleri doldu. Sence ne hissediyor? Sen yanında olsan ne yapardın?', 'Üzgün olduğunu söyler; teselli etmek, onarmayı denemek, kendi oyuncağını paylaşmak gibi bir davranış anlatır.'],
+    ['yeni-ogrenci', 'Sınıfa yeni bir öğrenci geldi, teneffüste tek başına duruyor. Sence ne hissediyor? Sen ne yapardın?', 'Çekingen ya da yalnız hissettiğini söyler; yanına gitmek, oyuna çağırmak gibi bir davranış anlatır.'],
+    ['yarisma-kaybetti', 'Bir çocuk çok çalıştığı yarışmayı kazanamadı. Sence ne hissediyor? Ona ne söylerdin?', 'Üzgün ya da kırgın olduğunu söyler; çabasını öven, yeniden denemeye yüreklendiren bir söz söyler.'],
+    ['surpriz', 'Okuldan geldin, masanın üstünde senin için hazırlanmış bir sürpriz var. Ne hissedersin? Nasıl belli olur?', 'Şaşkınlık ve sevinç. Yüzünden, sesinden, davranışından nasıl anlaşılacağını anlatır.'],
+    ['sirasini-aldi', 'Kaydırakta sıranı beklerken biri önüne geçti. Ne hissedersin? Ne yaparsın?', 'Kızgınlık ya da haksızlık duygusu. Sakin kalıp sırayı hatırlatmak, gerekirse bir büyüğe söylemek gibi bir çözüm anlatır.'],
+    ['kardes-agliyor', 'Küçük bir çocuk markette annesini bulamıyor ve ağlıyor. Sence ne hissediyor? Sen ne yapardın?', 'Korktuğunu söyler; yanında kalmak, bir görevliye ya da kendi büyüğüne haber vermek gibi bir davranış anlatır.'],
+    ['yanlis-anlasilma', 'Arkadaşın, yapmadığın bir şeyi senin yaptığını sanıyor ve sana küsmüş. Ne hissedersin? Ne yaparsın?', 'Üzüntü ya da haksızlık duygusu. Sakin bir şekilde konuşup olanı anlatmayı önerir.'],
+    ['sahne', 'Bir çocuk birazdan sahneye çıkıp şiir okuyacak; elleri terliyor. Sence ne hissediyor? Ona ne önerirdin?', 'Heyecanlı ya da gergin olduğunu söyler; derin nefes almak, bildiğini hatırlamak gibi bir öneri verir.'],
+    ['yardim-etti', 'Yaşlı bir komşunun poşetlerini taşımasına yardım ettin, sana teşekkür etti. Ne hissedersin? Neden?', 'Mutluluk, gurur. Birine yararlı olmanın iyi hissettirdiğini kendi sözleriyle anlatır.'],
+    ['odunc-kalem', 'Arkadaşın ödünç aldığı kalemini kaybetmiş ve sana söylemeye çekiniyor. Sence ne hissediyor? Sen ona ne derdin?', 'Mahcup ya da kaygılı olduğunu söyler; "olabilir, birlikte arayalım" gibi rahatlatan bir cevap verir.'],
+  ],
 };
 // Kelime tekrarı için birbirine bağlı olmayan, kolay söylenen kelimeler.
 const ORAL_WORDS = ['masa', 'bulut', 'kalem', 'kedi', 'ekmek', 'deniz', 'saat', 'çiçek', 'kapı', 'elma', 'yıldız', 'araba', 'tavşan', 'defter', 'köprü',
@@ -292,7 +382,11 @@ function oralBuild(n, grade, rows, rnd = Math.random) {
   const seen = {};
   for (const r of rows || []) { const key = `${r.kind}:${r.item_key}`; if (!(key in seen)) seen[key] = r.answered_at; } // en yeni
   const used = new Set();
-  return ORAL_ORDER.slice(0, Math.max(1, Math.min(ORAL_ORDER.length, n))).map((kind) => {
+  // Sıra, daha önce çalışılan gün sayısı kadar kayar (ilk soru hep sayı tekrarı): kısa çalışmada da türler sırayla gelir.
+  const days = new Set((rows || []).map((r) => String(r.answered_at || '').slice(0, 10))).size;
+  const tail = ORAL_ORDER.slice(1), off = days % tail.length;
+  const order = [ORAL_ORDER[0], ...tail.slice(off), ...tail.slice(0, off)];
+  return order.slice(0, Math.max(1, Math.min(order.length, n))).map((kind) => {
     if (ORAL_KINDS[kind].span) {
       const level = oralLevel(kind, grade, rows);
       const seq = kind === 'dizi' ? oralWords(level, rnd) : oralDigits(level, rnd);

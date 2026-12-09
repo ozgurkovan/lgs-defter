@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const app = readFileSync(join(root, 'docs', 'app.js'), 'utf8');
 const a = app.indexOf('/* BİLSEM zor seviye: saf kısım */'), b = app.indexOf('/* BİLSEM zor seviye: son */');
 if (a < 0 || b < 0) throw new Error('bölüm bulunamadı');
-const { bilsemHardTopics, bilsemTier } = new Function(app.slice(a, b) + '\nreturn { bilsemHardTopics, bilsemTier };')();
+const { bilsemHardTopics, bilsemTier, bilsemIsMemory, BILSEM_MEMORY_SECONDS } = new Function(app.slice(a, b) + '\nreturn { bilsemHardTopics, bilsemTier, bilsemIsMemory, BILSEM_MEMORY_SECONDS };')();
 
 let fails = 0;
 const check = (label, cond, info) => { if (!cond) fails++; console.log(`${cond ? 'OK  ' : 'FAIL'} ${label}${info ? '  ' + info : ''}`); };
@@ -35,5 +35,15 @@ check('kolay seviyedeki konuda zor soru gelmez', ids(bilsemTier(pool, false)) ==
 check('zor soru kalmadıysa eldeki sorular gelir', ids(bilsemTier([pool[0], pool[2]], true)) === '1,3');
 check('kolay soru kalmadıysa eldeki sorular gelir', ids(bilsemTier([pool[1], pool[3]], false)) === '2,4');
 check('sıra bozulmaz', ids(bilsemTier([pool[3], pool[0], pool[1]], true)) === '4,2');
+
+// Görsel hafıza (2026-12-08): tarzında 'hafiza' olan görselli soruda şekiller 10 saniye gösterilir, sonra kaybolur.
+check('hafıza sorusu: tarzı hafiza ve görseli olan soru; bakma süresi 10 saniye',
+  bilsemIsMemory({ image_path: 'a.svg', styles: ['gorsel', 'hafiza'] }) === true && BILSEM_MEMORY_SECONDS === 10);
+check('hafıza sorusu değil: görseli olmayan, tarzı başka olan ya da boş soru',
+  !bilsemIsMemory({ styles: ['hafiza'] }) && !bilsemIsMemory({ image_path: 'a.svg', styles: ['gorsel'] }) && !bilsemIsMemory({ image_path: 'a.svg' }) && !bilsemIsMemory(null));
+check('hafıza ekranı: görsel gizlenir, soru ve şıklar sonra gelir, süre o andan sayılır, cevaptan sonra görsel geri gelir',
+  /qImg\.hidden = true;/.test(app) && /startedAt = Date\.now\(\); \/\/ süre, soru göründüğü andan sayılır/.test(app) && /if \(memory && qImg\) \{ qImg\.hidden = false;/.test(app));
+check('yeni BİLSEM konuları: BİLSEM açık çocukta ana sayfa açılırken takibe alınır (oturumda bir kez)',
+  /bilsemPerDay\(state\.student\) > 0 && state\.bilsemSynced !== sid\(\)/.test(app) && /await bilsemActivate\(state\.student\); state\.bilsemSynced = sid\(\);/.test(app));
 
 process.exit(fails ? 1 : 0);

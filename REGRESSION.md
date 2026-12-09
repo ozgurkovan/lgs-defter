@@ -291,6 +291,11 @@ yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, pa
   daha büyük sayı yazabilir: ayar saklanır, kutunun altında "Bedava planda çocuğa günde en çok 10 BİLSEM sorusu gelir…"
   notu çıkar. Sözlü çalışma da bedavada günde 10 soru; dolunca "Bugünlük bu kadar". Aile ve hediye planında sınır yok.
   [O] `tools/test-plan.mjs`, `test-bilsem-oral.sql`.
+- **BİLSEM yeni soru türleri ve görsel hafıza** (velinin sorusu, 2026-12-08: "hatırlama soruları… şekiller ve renklerini aklında tutturup diğer ekranda eksilenler hangisi, rengi neydi"; "başka bulamadığın tarz var mı acaba?"). Dokuz yeni konu (1-3. sınıf, `supabase/bilsem.sql`): eksik parça, gölge, çark döndürme, üstten görünüm, küp açınımı, kâğıt katlama, şekil sayma, aynısını bulma, görsel hafıza; soruları üreteç yazar (`tools/bilsem-gen.mjs`), hepsi özgündür.
+  - Görsel hafıza sorusunda (tarzı `hafiza`) önce yalnızca şekiller görünür ve sayaç 10 saniyeden geri sayar; soru, şıklar ve ipucu görünmez. Süre bitince şekiller kaybolur, soru ve şıklar gelir; cevap süresi o andan sayılır. Geri sayım görsel yüklenince başlar. Cevaptan sonra şekiller yeniden görünür (çözümü görerek okur).
+  - Yeni konular, BİLSEM'i zaten açık olan çocuğa veli hiçbir şey yapmadan açılır: çocuğun ana sayfası açılırken takipte olmayan BİLSEM konuları takibe alınır (oturumda bir kez). BİLSEM kapalı çocukta hiçbir şey açılmaz.
+  - Sözlü çalışmada üç yeni tür: dinleme (kısa metin bir kez okunur, ayrıntı sorulur), olay sıralama, deyim ve duygu. Bir çalışmada on iki türün her biri bir kez gelir; 10 soruluk (bedava plan) çalışmada sıra her çalışma gününde kayar, hiçbir tür hep dışarıda kalmaz; ilk soru hep sayı tekrarıdır.
+  - Kontrol: `node tools/test-bilsem-level.mjs`, `node tools/test-oral.mjs`.
 - **BİLSEM zor seviye** (velinin gözlemi, 2026-12-08: "çok kolay olduğunu söylüyor"): 3. sınıfın her BİLSEM konusunda ayrıca
   zor sorular var (tarzında `zor`; `tools/bilsem-gen.mjs --hard`). Bir konuda son 6 cevabın en az 5'i doğru ve ortanca süre
   30 saniyeyi geçmiyorsa o konudan (konu tekrarı ve ek çalışmada) yalnızca zor sorular gelir; değilse zor soru gelmez.
