@@ -105,6 +105,9 @@ Her maddenin yanında nasıl denendiği yazar:
   yolculukta okunur; açılış art arda 3 yolculukta biter. Bakılacaklar: öğrenci ilk girişte ve yenileyince aynı sayıları
   görür; aynı cihazda veli girince çocuğun değil kendi ekranı açılır; BİLSEM'e yeni konu eklenince ilk açılışta takibe
   girer ve o açılışta görünür. [A], [E]
+  Ana sayfa yüklenirken çıkış yapılınca giriş ekranı temiz kalır (veli, 2026-12-11: çıkış yapınca "Bir şey ters gitti,
+  invalid input syntax for type uuid: null" çıktı, "Tekrar dene" işe yaramadı): yarıda kalan yükleme ne hata kutusu ne
+  ana sayfa çizer. Denemesi: ana sayfa dolmadan "Çıkış yap"a bas, giriş ekranı kalmalı. [E]
 - Soru çözerken ve denemedeyken geri tuşu önce sorar. Denemede süre işlemeye devam eder ve deneme telefonda saklanır. [A]
 - Sayfa yenilenince aynı sayfada kalınır. Aynı sekmede çıkış yapıp başka biri girerse kendi ilk sayfasından başlar. [E]
 

@@ -496,8 +496,9 @@ async function poolLight(topicIds) {
 // Ana sayfanın üç oturumu (hata, konu, ek çalışma) için ortak okumalar: bir kez okunur, üçü de aynı sonucu kullanır.
 function homeShared() {
   let hard = null;
+  const id = sid(); // sonraki sayfalar da aynı öğrenciyle istenir (kimlik istek anında yeniden okunmaz)
   const shared = {
-    seen: pagesAtOnce((count) => sb.from('reviews').select('question_id', count ? { count: 'exact' } : undefined).eq('student_id', sid())),
+    seen: pagesAtOnce((count) => sb.from('reviews').select('question_id', count ? { count: 'exact' } : undefined).eq('student_id', id)),
     reserved: reservedVariants(),
     hard: () => (hard ||= loadBilsemHard()),
   };
@@ -783,7 +784,10 @@ function go(tab, how = 'push') {
     feedback: viewFeedback, // veli: bize yazın
     sozlu: viewOral, // veli: BİLSEM sözlü çalışma (oral.js)
   };
-  Promise.resolve((views[tab] || viewHome)()).catch((e) => render(failBox(e)));
+  // Sayfa yüklenirken çıkış yapıldıysa yarıda kalan yüklemenin hatası giriş ekranının üstüne çizilmez (veli, 2026-12-11:
+  // çıkış yapınca 'invalid input syntax for type uuid: "null"', "Tekrar dene" işe yaramadı).
+  const who = state.user;
+  Promise.resolve((views[tab] || viewHome)()).catch((e) => { if (state.user && state.user.id === who?.id) render(failBox(e)); });
   return true;
 }
 
@@ -1304,13 +1308,14 @@ function similarPick(src, pool, seen, n = 3) {
    kitap seçili gelse"): kalan soruları çözülebilir, sonucu görünür. Liste en son yüklenenden eskiye sıralıdır. */
 async function loadBookWork() {
   const today = localDate();
-  const books = await q(sb.from('books').select('id, title, exam_date, created_at').eq('student_id', sid()));
+  const id = sid(); // ikinci adımdaki okumalar da aynı öğrenciyle yapılır
+  const books = await q(sb.from('books').select('id, title, exam_date, created_at').eq('student_id', id));
   if (!books.length) return [];
   const [qs, done, subs] = await Promise.all([
     q(sb.from('questions').select('id, book_id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, created_at')
       .in('book_id', books.map((b) => b.id)).eq('active', true).is('variant_of', null).order('created_at')),
-    q(sb.from('reviews').select('question_id, answered_at, correct').eq('student_id', sid()).eq('track', 'book').eq('voided', false)),
-    q(sb.from('submissions').select('book_id, submitted_at').eq('student_id', sid()).eq('kind', 'okuma').not('submitted_at', 'is', null)),
+    q(sb.from('reviews').select('question_id, answered_at, correct').eq('student_id', id).eq('track', 'book').eq('voided', false)),
+    q(sb.from('submissions').select('book_id, submitted_at').eq('student_id', id).eq('kind', 'okuma').not('submitted_at', 'is', null)),
   ]);
   const answered = new Set(done.map((r) => r.question_id));
   const rightIds = new Set(done.filter((r) => r.correct).map((r) => r.question_id));
@@ -1355,7 +1360,19 @@ async function viewHome() {
         (e) => { console.error('BİLSEM konuları açılamadı', e); return false; });
     }
   }
-  let [main, planNow, changed] = await Promise.all([reads.main, planInfo(), synced]);
+  // Önden okunanlardan biri hata verdiyse (v160'ta velinin gördüğü: 'invalid input syntax for type uuid: "null"',
+  // 2026-12-11) ana sayfa hata göstermez: okumalar şimdi, seçili öğrenciyle yeniden yapılır.
+  const usedEarly = reads === early?.reads;
+  let main, planNow, changed;
+  try {
+    [main, planNow, changed] = await Promise.all([reads.main, planInfo(), synced, reads.shared.seen, reads.shared.reserved, reads.later]);
+  } catch (e) {
+    if (!usedEarly) throw e;
+    if (state.student?.id !== p?.id) return; // yüklenirken çıkış yapıldı ya da çocuk değişti
+    reads = homeReads(p?.grade);
+    if (p && bilsemPerDay(p) > 0) reads.shared.hard();
+    [main, planNow, changed] = await Promise.all([reads.main, planInfo(), synced]);
+  }
   if (changed) {
     reads = homeReads(p?.grade);
     reads.shared.hard();
@@ -1403,6 +1420,8 @@ async function viewHome() {
   const extra = await buildExtra(remaining, [...mistake.entries, ...topic.entries].map((e) => e.question.id), shared, laterReady, extraPool);
   // Seçilen soruların tam hali (kök, şıklar, çözüm) üç oturum için birlikte okunur.
   [mistake.entries, topic.entries, extra.entries] = await Promise.all([mistake.entries, topic.entries, extra.entries].map(poolFill));
+  // Yüklenirken çıkış yapıldıysa ya da veli başka çocuğa geçtiyse bu sayfa çizilmez (giriş ekranının üstüne binmesin).
+  if (state.student?.id !== p?.id) return;
   // Bedava planda günde 20 soru (plan.js): önce hata tekrarı, sonra konu tekrarı, ek çalışma, kitap soruları sığar.
   // BİLSEM soruları bu sınıra sayılmaz, kesilmez: kendi günlük sayısı yukarıda sınırlandı.
   const planLeft = planDailyLeft(planNow, planCounted(todayCount));
