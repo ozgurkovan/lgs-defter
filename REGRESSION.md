@@ -100,6 +100,11 @@ Her maddenin yanında nasıl denendiği yazar:
   soru sayısı çok olan konular 1000'lik sayfalarla art arda, üç oturum için ayrı ayrı okunuyordu. Bu okumalar bir kez
   yapılır, sayfalar aynı anda istenir; ana sayfanın birbirini beklemeyen sorguları aynı anda başlar; hakkı kalmamış dersin
   soruları okunmaz. [A], binden fazla cevabı olan hesapta [E]
+  Telefonda yine 4 saniye (veli, 2026-12-11): sunucuya art arda 7 yolculuk vardı. Öğrencinin cihazında ana sayfanın ilk
+  okumaları girişte profil sorgusuyla aynı anda başlar (cihazda son görülen rol öğrenciyse), üç oturumun soruları tek
+  yolculukta okunur; açılış art arda 3 yolculukta biter. Bakılacaklar: öğrenci ilk girişte ve yenileyince aynı sayıları
+  görür; aynı cihazda veli girince çocuğun değil kendi ekranı açılır; BİLSEM'e yeni konu eklenince ilk açılışta takibe
+  girer ve o açılışta görünür. [A], [E]
 - Soru çözerken ve denemedeyken geri tuşu önce sorar. Denemede süre işlemeye devam eder ve deneme telefonda saklanır. [A]
 - Sayfa yenilenince aynı sayfada kalınır. Aynı sekmede çıkış yapıp başka biri girerse kendi ilk sayfasından başlar. [E]
 

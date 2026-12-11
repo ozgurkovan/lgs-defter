@@ -386,7 +386,8 @@ function brandMark(iconOnly) {
   return el;
 }
 // Seçili öğrenci: öğrencinin kendisi ya da velinin baktığı çocuk.
-const sid = () => state.student?.id;
+// earlySid: girişte profil okunurken ana sayfanın okumaları önden başlatılır (homeEarly); o an öğrenci henüz seçili değildir.
+const sid = () => state.student?.id ?? state.earlySid;
 // Seçili öğrencide görülebilen dersler (öğretmen için kısıtlı olabilir; veritabanı da aynı kısıtı uygular).
 const visibleSubjects = () => {
   const allowed = state.profile?.role === 'teacher' ? state.subjectsFor?.[sid()] : null;
@@ -503,6 +504,43 @@ function homeShared() {
   // Hiçbir oturum beklemezse (günü gelen madde yoksa) hata sahipsiz kalmasın; bekleyen yine hatayı görür.
   shared.seen.catch(() => {}); shared.reserved.catch(() => {});
   return shared;
+}
+/* Ana sayfanın ilk okumaları (seçili öğrenci için; başka okumayı beklemeyenlerin hepsi). Telefonda sunucuya her gidiş geliş
+   yarım saniyeyi bulur; art arda 7 yolculuk açılışı 4 saniyeye çıkarıyordu (veli, 2026-12-11: "en az 4 saniye saydım").
+   Bu okumalar girişte profil sorgusuyla aynı anda başlatılır (start, homeEarly): cihazda son görülen rol öğrenciyse
+   öğrencinin kimliği oturumdan bilinir. İkinci yolculuk soruların hafif hali (duePrep, ek çalışma havuzu), üçüncüsü
+   seçilenlerin tam halidir. grade: kitap soruları yalnızca ilkokulda okunur. */
+function homeReads(grade) {
+  const reads = {
+    shared: homeShared(),
+    later: laterItems(),
+    main: Promise.all([
+      dueItems('mistake'), dueItems('topic'),
+      q(sb.from('reviews').select('id, track, correct, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00')),
+      q(sb.from('exam_questions').select('id').eq('student_id', sid()).neq('outcome', 'dogru')
+        .is('student_reason', null).not('diagnosis_cause', 'is', null)),
+      q(sb.from('question_feedback').select('id, kind, verdict, response, questions(stem, subject)')
+        .eq('student_id', sid()).not('response', 'is', null).eq('response_seen', false).order('checked_at')),
+      loadTogether(),
+      // Veliden gelen, henüz okunmamış mesajlar (tatlı bir söz ya da şaka).
+      q(sb.from('family_messages').select('id, body, signature, created_at').eq('student_id', sid()).is('seen_at', null).order('created_at')),
+      // Tamamladığı şiirler (aynı şiir sık sorulmasın); okunamazsa ana sayfa yine açılır.
+      sb.from('poem_lines').select('poem_key, created_at').eq('student_id', sid()).order('created_at', { ascending: false }).limit(300)
+        .then(({ data }) => data || [], () => []),
+      // İlkokulda okuduğu kitabın soruları; okunamazsa ana sayfa yine açılır.
+      (grade || 8) <= 4 ? loadBookWork().catch(() => []) : [],
+    ]),
+  };
+  reads.later.catch(() => {}); reads.main.catch(() => {}); // kullanılmazsa hata sahipsiz kalmasın
+  return reads;
+}
+// Cihazda bu hesabın son görülen rolü ve sınıfı (yalnızca okumaları önden başlatmak için; karar profilden verilir).
+const homeHintKey = (uid) => 'defter.hint.' + uid;
+function homeHint(uid) {
+  try { return JSON.parse(localStorage.getItem(homeHintKey(uid)) || 'null'); } catch (e) { return null; }
+}
+function homeHintSave(profile) {
+  try { localStorage.setItem(homeHintKey(profile.id), JSON.stringify({ role: profile.role, grade: profile.grade ?? null })); } catch (e) { /* önemli değil */ }
 }
 // Seçilen soruların tam hali. O arada kapatılmış (okunamayan) soru oturuma girmez.
 async function poolFill(entries) {
@@ -756,7 +794,30 @@ async function start() {
   if (!data.session) return viewLogin();
   state.user = data.session.user;
   if (state.inRecovery) return viewNewPassword();
-  const profile = await q(sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle());
+  // Profil beklenirken: müfredat listesi kimseye bağlı değildir; cihazda son görülen rol öğrenciyse plan ve ana sayfanın
+  // ilk okumaları da başlar (homeReads). Profil başka bir şey söylerse önden okunanlar kullanılmaz.
+  const curriculaReady = loadCurricula();
+  const hint = homeHint(state.user.id);
+  let planReady = null;
+  state.homeEarly = null;
+  state.earlySid = null;
+  if (hint?.role === 'student' && !state.student) { // seçili öğrenci varsa (aynı sekmede yeniden giriş) önden okunmaz
+    state.earlySid = state.user.id;
+    state.homeEarly = { id: state.user.id, grade: hint.grade, at: Date.now(), reads: homeReads(hint.grade) };
+    planReady = planInfo(true);
+  }
+  let profile;
+  try {
+    profile = await q(sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle());
+  } catch (e) {
+    state.earlySid = null; state.homeEarly = null;
+    throw e;
+  }
+  // earlySid öğrenci seçilene kadar (loadStudents) durur: önden başlayan okumaların sonraki adımları da onu kullanır.
+  if (!profile || profile.role !== 'student' || (profile.grade ?? null) !== (hint?.grade ?? null)) {
+    state.earlySid = null; state.homeEarly = null; planReady = null;
+  }
+  if (profile) homeHintSave(profile);
   if (!profile) {
     return render(h('div', { class: 'card' },
       h('h2', {}, 'Bu hesap henüz tanımlı değil'),
@@ -769,7 +830,7 @@ async function start() {
   // Öğretmen, sadece velilerin kendisine açtığı çocukları görür (salt okunur).
   // Plan: sekmeler ve kahraman buna bakar (plan.js); okunamazsa hiçbir şey kısıtlanmaz. Öğrenci belli olur olmaz, müfredat
   // okumasını beklemeden istenir.
-  await Promise.all([loadStudents().then(() => (state.student ? planInfo(true) : null)), loadCurricula()]);
+  await Promise.all([loadStudents().then(() => { state.earlySid = null; return state.student ? (planReady || planInfo(true)) : null; }), curriculaReady]);
   if (!state.student) {
     if (profile.role === 'parent') return go('settings', 'replace'); // ilk çocuğu Aile bölümünden ekler
     return render(h('div', { class: 'card' },
@@ -1051,18 +1112,21 @@ const dueItems = (track) => q(sb.from('items').select('*, topics(subject, name, 
 // sınavı geçmiş kitabın maddesi sorunun kitabına bakılarak ayrılır.
 const duePool = (items, remaining) => poolLight([...new Set(items
   .filter((i) => (remaining[i.topics?.subject] || 0) > 0 || i.topic_id.endsWith('.kitap-okuma')).map((i) => i.topic_id))]);
-async function buildSession(track, remaining, busy = new Set(), shared = homeShared(), itemsReady = dueItems(track), poolReady = null) {
+// ready: önceden başlatılmış okumalar (pool: soruların hafif hali, miss: denemede kaçırdığı tarzlar, books: kitaplar).
+const missedRows = (topicIds) => q(sb.from('exam_questions').select('topic_id, styles').eq('student_id', sid()).neq('outcome', 'dogru').in('topic_id', topicIds));
+const bookDates = () => q(sb.from('books').select('id, exam_date').eq('student_id', sid()));
+async function buildSession(track, remaining, busy = new Set(), shared = homeShared(), itemsReady = dueItems(track), ready = {}) {
   const today = localDate();
   const items = await itemsReady;
   if (!items.length) return { entries: [], shortage: 0, seconds: 0, dueCount: 0, deferred: 0, shortened: 0 };
 
   const topicIds = [...new Set(items.map((i) => i.topic_id))];
   const [pool, seenRows, missRows, reserved, books] = await Promise.all([
-    poolReady || duePool(items, remaining),
+    ready.pool || duePool(items, remaining),
     shared.seen,
-    q(sb.from('exam_questions').select('topic_id, styles').eq('student_id', sid()).neq('outcome', 'dogru').in('topic_id', topicIds)),
+    ready.miss || missedRows(topicIds),
     shared.reserved,
-    topicIds.some((t) => t.endsWith('.kitap-okuma')) ? q(sb.from('books').select('id, exam_date').eq('student_id', sid())) : [],
+    ready.books || (topicIds.some((t) => t.endsWith('.kitap-okuma')) ? bookDates() : []),
   ]);
   // Sınavı geçmiş kitabın hataları da gelmez (görev de o maddeleri bekletir).
   const pastBooks = new Set(books.filter((b) => b.exam_date && b.exam_date < today).map((b) => b.id));
@@ -1127,13 +1191,15 @@ async function buildSession(track, remaining, busy = new Set(), shared = homeSha
    Takvimi bozmaz: sadece yanlış yapılan konunun tekrarı yarına çekilir. */
 const laterItems = () => q(sb.from('items').select('*, topics(subject, name, sort, lgs_avg)')
   .eq('student_id', sid()).eq('track', 'topic').eq('state', 'active').gt('due_date', localDate()));
-async function buildExtra(remaining, exclude, shared = homeShared(), itemsReady = laterItems()) {
+// early: önden okunan sorular ({ ids: konular, rows: okuma }); gereken konu orada yoksa o konu ayrıca okunur.
+async function buildExtra(remaining, exclude, shared = homeShared(), itemsReady = laterItems(), early = null) {
   if (!Object.keys(remaining).some((s) => remaining[s] > 0)) return { entries: [], seconds: 0 };
   // Hakkı kalmamış dersin konusundan ek soru gelmez; onların soruları okunmaz.
   const items = (await itemsReady).filter((i) => remaining[i.topics?.subject] > 0);
   if (!items.length) return { entries: [], seconds: 0 };
+  const need = [...new Set(items.map((i) => i.topic_id))];
   const [pool, seenRows, reserved] = await Promise.all([
-    poolLight([...new Set(items.map((i) => i.topic_id))]),
+    early ? Promise.all([early.rows, poolLight(need.filter((t) => !early.ids.has(t)))]).then((parts) => parts.flat()) : poolLight(need),
     shared.seen,
     shared.reserved,
   ]);
@@ -1273,31 +1339,30 @@ function bookOrder(books, subs) {
 
 async function viewHome() {
   loading();
+  const p = state.student;
+  // Girişte önden başlatılmış okumalar (start, homeReads) varsa onlar kullanılır; yoksa şimdi başlar.
+  const early = state.homeEarly;
+  state.homeEarly = null;
+  let reads = early && early.id === sid() && Date.now() - early.at < 20000 ? early.reads : homeReads(p?.grade);
   // BİLSEM'e sonradan eklenen konular (2026-12-08: eksik parça, gölge, çark, hafıza...) BİLSEM'i zaten açık olan çocuğa da
   // açılsın: veli Günlük planı yeniden kaydetmek zorunda kalmasın. Oturumda bir kez; olmazsa ana sayfa yine açılır.
-  if (state.student && bilsemPerDay(state.student) > 0 && state.bilsemSynced !== sid()) {
-    try { await bilsemActivate(state.student); state.bilsemSynced = sid(); } catch (e) { console.error('BİLSEM konuları açılamadı', e); }
+  // Okumaları bekletmez: bir şey değiştirdiyse (yeni konu, duraklamış tekrar) okumalar yeniden yapılır.
+  let synced = false;
+  if (p && bilsemPerDay(p) > 0) {
+    reads.shared.hard();
+    if (state.bilsemSynced !== p.id) {
+      synced = bilsemActivate(p).then((n) => { state.bilsemSynced = p.id; return n > 0; },
+        (e) => { console.error('BİLSEM konuları açılamadı', e); return false; });
+    }
   }
-  // Oturumların okumaları ana sayfanın öbür sorgularıyla aynı anda başlar (soru havuzu bölümü, app.js başı).
-  const shared = homeShared();
-  const laterReady = laterItems();
-  laterReady.catch(() => {}); // ek çalışmaya hak kalmazsa beklenmez
-  const [mistakeItems, topicItems, planNow, todayCount, reasons, replies, togetherRows, messages, poemLog, bookWork] = await Promise.all([
-    dueItems('mistake'), dueItems('topic'), planInfo(),
-    q(sb.from('reviews').select('id, track, correct, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00')),
-    q(sb.from('exam_questions').select('id').eq('student_id', sid()).neq('outcome', 'dogru')
-      .is('student_reason', null).not('diagnosis_cause', 'is', null)),
-    q(sb.from('question_feedback').select('id, kind, verdict, response, questions(stem, subject)')
-      .eq('student_id', sid()).not('response', 'is', null).eq('response_seen', false).order('checked_at')),
-    loadTogether(),
-    // Veliden gelen, henüz okunmamış mesajlar (tatlı bir söz ya da şaka).
-    q(sb.from('family_messages').select('id, body, signature, created_at').eq('student_id', sid()).is('seen_at', null).order('created_at')),
-    // Tamamladığı şiirler (aynı şiir sık sorulmasın); okunamazsa ana sayfa yine açılır.
-    sb.from('poem_lines').select('poem_key, created_at').eq('student_id', sid()).order('created_at', { ascending: false }).limit(300)
-      .then(({ data }) => data || [], () => []),
-    // İlkokulda okuduğu kitabın soruları; okunamazsa ana sayfa yine açılır.
-    (state.student?.grade || 8) <= 4 ? loadBookWork().catch(() => []) : [],
-  ]);
+  let [main, planNow, changed] = await Promise.all([reads.main, planInfo(), synced]);
+  if (changed) {
+    reads = homeReads(p?.grade);
+    reads.shared.hard();
+    main = await reads.main;
+  }
+  const { shared, later: laterReady } = reads;
+  const [mistakeItems, topicItems, todayCount, reasons, replies, togetherRows, messages, poemLog, bookWork] = main;
   state.poemLog = poemLog;
   // Günlük plan derse göre soru sayısıdır. Önce hata tekrarları, sonra konu tekrarları hakkı kullanır;
   // kalan hak ek çalışmayla dolar. Kitap soruları ve öğrencinin kendi seçtiği konu çalışması bu sayılara girmez
@@ -1318,14 +1383,24 @@ async function viewHome() {
     if (s) demand[s] = (demand[s] || 0) + (it.track === 'mistake' ? 1 : TOPIC_QUESTIONS_PER_REVIEW) + (it.support || 0);
   }
   const busy = new Set(Object.keys(demand).filter((s) => demand[s] > (remaining[s] || 0)));
-  // Konu tekrarının soruları hata tekrarınınkilerle aynı anda okunur: hak yalnızca azaldığı için şimdiki hakla okunan
-  // konular, hata tekrarından sonra gerekecek olanları kapsar.
-  const topicPool = topicItems.length ? duePool(topicItems, remaining) : null;
-  topicPool?.catch(() => {});
-  const mistake = await buildSession('mistake', remaining, busy, shared, mistakeItems);
-  const topic = await buildSession('topic', remaining, busy, shared, topicItems, topicPool);
+  // Üç oturumun soruları ve yan okumaları tek yolculukta, aynı anda okunur: hak yalnızca azaldığı için şimdiki hakla
+  // okunan konular sonradan gerekecek olanları kapsar. Ek çalışmada günü gelen tekrarların dolduramayacağı dersler önden
+  // okunur; tekrarlar beklenenden az soru verirse eksik konu sonradan okunur (buildExtra).
+  const quiet = (pr) => { pr.catch(() => {}); return pr; }; // beklenmezse hata sahipsiz kalmasın
+  const dueTopics = [...new Set([...mistakeItems, ...topicItems].map((i) => i.topic_id))];
+  const side = dueTopics.length ? {
+    miss: quiet(missedRows(dueTopics)),
+    books: dueTopics.some((t) => t.endsWith('.kitap-okuma')) ? quiet(bookDates()) : [],
+  } : {};
+  const mistakePool = mistakeItems.length ? quiet(duePool(mistakeItems, remaining)) : null;
+  const topicPool = topicItems.length ? quiet(duePool(topicItems, remaining)) : null;
+  const laterRows = await laterReady.catch(() => null);
+  const extraIds = new Set((laterRows || []).filter((i) => (remaining[i.topics?.subject] || 0) > (demand[i.topics?.subject] || 0)).map((i) => i.topic_id));
+  const extraPool = extraIds.size ? { ids: extraIds, rows: quiet(poolLight([...extraIds])) } : null;
+  const mistake = await buildSession('mistake', remaining, busy, shared, mistakeItems, { ...side, pool: mistakePool });
+  const topic = await buildSession('topic', remaining, busy, shared, topicItems, { ...side, pool: topicPool });
   const dueNow = mistake.entries.length + topic.entries.length;
-  const extra = await buildExtra(remaining, [...mistake.entries, ...topic.entries].map((e) => e.question.id), shared, laterReady);
+  const extra = await buildExtra(remaining, [...mistake.entries, ...topic.entries].map((e) => e.question.id), shared, laterReady, extraPool);
   // Seçilen soruların tam hali (kök, şıklar, çözüm) üç oturum için birlikte okunur.
   [mistake.entries, topic.entries, extra.entries] = await Promise.all([mistake.entries, topic.entries, extra.entries].map(poolFill));
   // Bedava planda günde 20 soru (plan.js): önce hata tekrarı, sonra konu tekrarı, ek çalışma, kitap soruları sığar.
@@ -4953,16 +5028,21 @@ async function bilsemActivate(p) {
     if (p.daily_by_subject?.bilsem !== undefined) await q(sb.from('items').update({ state: 'paused', note: 'BİLSEM kapalı' }).eq('student_id', p.id).eq('state', 'active').like('topic_id', 'bilsem.%'));
     return 0;
   }
-  await q(sb.from('items').update({ state: 'active', note: null }).eq('student_id', p.id).eq('state', 'paused').eq('note', 'BİLSEM kapalı').like('topic_id', 'bilsem.%'));
-  const topics = await q(sb.from('topics').select('id, sort').eq('curriculum', 'tr-bilsem').eq('grade', p.grade).order('sort'));
-  if (!topics.length) return 0;
-  const have = new Set((await q(sb.from('items').select('topic_id').eq('student_id', p.id).eq('track', 'topic').in('topic_id', topics.map((t) => t.id)))).map((r) => r.topic_id));
+  // Üç istek aynı anda (ana sayfa bunu bekler). Dönen sayı: yeniden açılan ve yeni açılan madde.
+  const [woken, topics, mine] = await Promise.all([
+    sb.from('items').update({ state: 'active', note: null }).eq('student_id', p.id).eq('state', 'paused').eq('note', 'BİLSEM kapalı').like('topic_id', 'bilsem.%')
+      .select('id').then(({ data, error }) => { if (error) throw error; return (data || []).length; }),
+    q(sb.from('topics').select('id, sort').eq('curriculum', 'tr-bilsem').eq('grade', p.grade).order('sort')),
+    q(sb.from('items').select('topic_id').eq('student_id', p.id).eq('track', 'topic').like('topic_id', 'bilsem.%')),
+  ]);
+  if (!topics.length) return woken;
+  const have = new Set(mine.map((r) => r.topic_id));
   const fresh = topics.filter((t) => !have.has(t.id));
-  if (!fresh.length) return 0;
+  if (!fresh.length) return woken;
   const today = localDate();
   await q(sb.from('topic_status').upsert(fresh.map((t) => ({ student_id: p.id, topic_id: t.id, status: 'active', updated_at: new Date().toISOString() }))));
   await q(sb.from('items').insert(fresh.map((t, i) => ({ student_id: p.id, track: 'topic', topic_id: t.id, step: 0, interval_days: 1, due_date: addDays(today, i % 4) }))));
-  return fresh.length;
+  return woken + fresh.length;
 }
 
 // ---------------------------------------------------------------- aile yönetimi (veli)

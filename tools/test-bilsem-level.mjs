@@ -44,6 +44,8 @@ check('hafıza sorusu değil: görseli olmayan, tarzı başka olan ya da boş so
 check('hafıza ekranı: görsel gizlenir, soru ve şıklar sonra gelir, süre o andan sayılır, cevaptan sonra görsel geri gelir',
   /qImg\.hidden = true;/.test(app) && /startedAt = Date\.now\(\); \/\/ süre, soru göründüğü andan sayılır/.test(app) && /if \(memory && qImg\) \{ qImg\.hidden = false;/.test(app));
 check('yeni BİLSEM konuları: BİLSEM açık çocukta ana sayfa açılırken takibe alınır (oturumda bir kez)',
-  /bilsemPerDay\(state\.student\) > 0 && state\.bilsemSynced !== sid\(\)/.test(app) && /await bilsemActivate\(state\.student\); state\.bilsemSynced = sid\(\);/.test(app));
+  /if \(p && bilsemPerDay\(p\) > 0\) \{/.test(app) && /if \(state\.bilsemSynced !== p\.id\) \{\s+synced = bilsemActivate\(p\)\.then\(\(n\) => \{ state\.bilsemSynced = p\.id; return n > 0; \}/.test(app));
+check('yeni BİLSEM konusu açıldıysa ana sayfanın okumaları yeniden yapılır (önden okunan maddeler eskimiştir)',
+  /if \(changed\) \{\s+reads = homeReads\(p\?\.grade\);/.test(app) && /return woken \+ fresh\.length;/.test(app));
 
 process.exit(fails ? 1 : 0);
