@@ -6549,4 +6549,8 @@ sb.auth.onAuthStateChange((event, session) => {
     viewNewPassword();
   }
 });
-start().catch((e) => render(failBox(e)));
+// Öbür dosyalar (plan.js, feed.js...) bu dosyadan sonra yüklenir. Giriş, önden okumalar için planı hemen sorar (homeReads,
+// planInfo): yeni sürümün ilk açılışında dosyalar henüz inmemişken başlarsa "planInfo is not defined" hatası veriyordu
+// (v160-v162, 2026-12-11). Bütün dosyalar okunduktan sonra başlar.
+const boot = () => start().catch((e) => render(failBox(e)));
+if (document.readyState === 'loading') document.addEventListener('readystatechange', boot, { once: true }); else boot();
