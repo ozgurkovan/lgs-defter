@@ -108,6 +108,15 @@ Her maddenin yanında nasıl denendiği yazar:
   Ana sayfa yüklenirken çıkış yapılınca giriş ekranı temiz kalır (veli, 2026-12-11: çıkış yapınca "Bir şey ters gitti,
   invalid input syntax for type uuid: null" çıktı, "Tekrar dene" işe yaramadı): yarıda kalan yükleme ne hata kutusu ne
   ana sayfa çizer. Denemesi: ana sayfa dolmadan "Çıkış yap"a bas, giriş ekranı kalmalı. [E]
+  BİLSEM'i açık çocukta giriş Wi-Fi'da 5 saniyeydi (veli, 2026-12-11: "girişi 3 saniyenin üstüne çıkartmayalım"): günü
+  gelen BİLSEM konularının 19 bin sorusu iniyordu. Çok sorulu konulardan (BİLSEM) rastgele bir dilim okunur; dilimde az
+  sorusu çıkan küçük konu bütünüyle okunur; hata maddesinin benzerleri ayrıca okunur. Bakılacaklar: BİLSEM kartında soru
+  sayısı günlük sayıyı bulur, "yeni soru hazırlanıyor" notu boş yere çıkmaz, aynı soru yeniden gelmez. [A], BİLSEM'i açık
+  hesapta [E]
+- Ana sayfada sıra: selam, kahraman, mesaj ya da şaka, BİLSEM (açıksa), hata tekrarı, konu tekrarı (velinin isteği,
+  2026-12-11: "sınava az kaldı, BİLSEM çıksın, sonra hata ve konu tekrarları"). "Bildirdiğin soruya baktım" cevapları ana
+  sayfada tek satırdır ("Bildirdiğin N soruya baktım · Cevabı gör"), cevaplar kendi sayfasında açılır ve "Okudum" ile
+  kapanır. Kahraman, şiir, veli mesajı ve kitap soruları yerinde kalır. [E]
 - Soru çözerken ve denemedeyken geri tuşu önce sorar. Denemede süre işlemeye devam eder ve deneme telefonda saklanır. [A]
 - Sayfa yenilenince aynı sayfada kalınır. Aynı sekmede çıkış yapıp başka biri girerse kendi ilk sayfasından başlar. [E]
 

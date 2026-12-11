@@ -486,12 +486,45 @@ async function pagesAtOnce(make) {
   }
   return rows;
 }
-async function poolLight(topicIds) {
-  const groups = [];
-  for (let i = 0; i < topicIds.length; i += POOL_TOPICS) groups.push(topicIds.slice(i, i + POOL_TOPICS));
-  return (await Promise.all(groups.map((part) => pagesAtOnce((count) => sb.from('questions')
-    .select(POOL_LIGHT, count ? { count: 'exact' } : undefined)
-    .in('topic_id', part).eq('active', true).eq('exam_only', false))))).flat(); // gerçek LGS soruları denemeye saklı
+/* Çok sorulu konular (BİLSEM: sorular üreteçle yazılır, konu başına yüzlerce): hepsi değil, rastgele bir dilimi okunur.
+   BİLSEM'i açık çocukta günü gelen konuların 19 bin sorusu her açılışta iniyor, giriş Wi-Fi'da bile 5 saniye sürüyordu
+   (veli, 2026-12-11: "girişi en azından 3 saniyenin üstüne çıkartmayalım"). Soru kimlikleri rastgeledir: kimlik
+   aralığının rastgele bir dilimi (POOL_SLICE kadarı) her konudan aynı oranda rastgele soru verir. Dilimde POOL_MIN'den az
+   sorusu çıkan konu (küçük konu) bütünüyle okunur. Seçim kuralları dilimin içinde aynen işler. sources: hata
+   maddelerinin kaynak soruları; onların benzerleri dilime denk gelmese de okunur. */
+const POOL_SLICE = 0.15, POOL_MIN = 25, POOL_BIG_TOPICS = 10;
+const poolIsBig = (topicId) => topicId.startsWith('bilsem.');
+const poolAll = (topicIds) => pagesAtOnce((count) => sb.from('questions')
+  .select(POOL_LIGHT, count ? { count: 'exact' } : undefined)
+  .in('topic_id', topicIds).eq('active', true).eq('exam_only', false)); // gerçek LGS soruları denemeye saklı
+// Kimlik aralığının dilimi: [from, to) ya da sona taşıyorsa (wrap) from'dan sona ve baştan to'ya.
+function poolWindow(start = Math.random()) {
+  const SPACE = 2 ** 32, at = Math.floor(start * SPACE) % SPACE, end = (at + Math.round(POOL_SLICE * SPACE)) % SPACE;
+  const id = (n) => n.toString(16).padStart(8, '0') + '-0000-0000-0000-000000000000';
+  return { from: id(at), to: id(end), wrap: end < at };
+}
+async function poolSlice(topicIds) {
+  const w = poolWindow();
+  const rows = await pagesAtOnce((count) => {
+    const req = sb.from('questions').select(POOL_LIGHT, count ? { count: 'exact' } : undefined)
+      .in('topic_id', topicIds).eq('active', true).eq('exam_only', false);
+    return w.wrap ? req.or(['id.gte.' + w.from, 'id.lt.' + w.to].join(',')) : req.gte('id', w.from).lt('id', w.to);
+  });
+  const got = {};
+  for (const r of rows) got[r.topic_id] = (got[r.topic_id] || 0) + 1;
+  const small = topicIds.filter((t) => (got[t] || 0) < POOL_MIN);
+  return small.length ? [...rows, ...await poolAll(small)] : rows;
+}
+async function poolLight(topicIds, sources = []) {
+  const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
+  const parts = await Promise.all([
+    ...chunk(topicIds.filter((t) => !poolIsBig(t)), POOL_TOPICS).map(poolAll),
+    ...chunk(topicIds.filter(poolIsBig), POOL_BIG_TOPICS).map(poolSlice),
+    ...chunk(sources, 100).map((part) => q(sb.from('questions').select(POOL_LIGHT).in('variant_of', part).eq('active', true).eq('exam_only', false))),
+  ]);
+  const byId = new Map();
+  for (const r of parts.flat()) byId.set(r.id, r);
+  return [...byId.values()];
 }
 // Ana sayfanın üç oturumu (hata, konu, ek çalışma) için ortak okumalar: bir kez okunur, üçü de aynı sonucu kullanır.
 function homeShared() {
@@ -714,7 +747,7 @@ const rootTab = () => (state.profile?.role === 'student' ? 'home' : state.studen
 // Rolün açabildiği sayfalar: aynı sekmede başka biri giriş yapınca geçmişteki eski sayfalar buna göre süzülür.
 // ABD'de İngilizce kelime kartları yok (yabancı dil ABD öğrencisi için ayrı bir iş).
 const allowedTabs = () => (state.profile?.role === 'student'
-  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti']
+  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti', 'cevaplar']
   : ['report', 'questions', 'topics', 'upload', 'ask', 'book', 'settings', 'together', 'cikti', // ask: veli de çocuğunun yapamadığı soruları yükler
     ...(state.profile?.role === 'parent' ? ['feedback', 'sozlu'] : [])]); // feedback: "Bize yazın", sozlu: BİLSEM sözlü çalışma; yalnızca velide
 function goBack() {
@@ -780,6 +813,7 @@ function go(tab, how = 'push') {
     settings: viewSettings, report: viewReport, reasons: viewReasons, questions: viewQuestions,
     together: viewTogether, words: viewWords, shop: viewShop, typing: viewTyping, // klavye dersleri: typing.js
     hero: viewHero, // kahramanı besleme: feed.js
+    cevaplar: viewReplies, // öğrenci: bildirdiği sorulara gelen cevaplar
     cikti: viewExport, // yapamadığı soruları yazdırma ve Excel'e aktarma: export.js
     feedback: viewFeedback, // veli: bize yazın
     sozlu: viewOral, // veli: BİLSEM sözlü çalışma (oral.js)
@@ -1114,8 +1148,11 @@ const dueItems = (track) => q(sb.from('items').select('*, topics(subject, name, 
   .eq('student_id', sid()).eq('track', track).eq('state', 'active').lte('due_date', localDate()));
 // Hakkı kalmamış dersin maddeleri bugün gelmez (hak yalnızca azalır); onların soruları okunmaz. Kitap konuları okunur:
 // sınavı geçmiş kitabın maddesi sorunun kitabına bakılarak ayrılır.
-const duePool = (items, remaining) => poolLight([...new Set(items
-  .filter((i) => (remaining[i.topics?.subject] || 0) > 0 || i.topic_id.endsWith('.kitap-okuma')).map((i) => i.topic_id))]);
+const duePool = (items, remaining) => {
+  const mine = items.filter((i) => (remaining[i.topics?.subject] || 0) > 0 || i.topic_id.endsWith('.kitap-okuma'));
+  return poolLight([...new Set(mine.map((i) => i.topic_id))],
+    [...new Set(mine.filter((i) => i.track === 'mistake' && i.question_id && poolIsBig(i.topic_id)).map((i) => i.question_id))]);
+};
 // ready: önceden başlatılmış okumalar (pool: soruların hafif hali, miss: denemede kaçırdığı tarzlar, books: kitaplar).
 const missedRows = (topicIds) => q(sb.from('exam_questions').select('topic_id, styles').eq('student_id', sid()).neq('outcome', 'dogru').in('topic_id', topicIds));
 const bookDates = () => q(sb.from('books').select('id, exam_date').eq('student_id', sid()));
@@ -1505,14 +1542,15 @@ async function viewHome() {
     bookTail = h('div', { class: 'subtask stack book-tail', style: 'gap: 8px' }, sel, body);
   }
   const topicTail = [extraTail, bookTail].filter(Boolean);
-  // BİLSEM kartı: veli BİLSEM'i açtıysa her gün görünür; soru kalmadıysa "tamam" der.
+  // BİLSEM kartı: veli BİLSEM'i açtıysa her gün görünür; soru kalmadıysa "tamam" der. Hata ve konu tekrarından önce
+  // gelir (velinin isteği, 2026-12-11: "sınava az kaldı, o çıksın, sonra hata ve konu tekrarları").
   const bilsemN = bilsem.entries.length;
   const bilsemCard = !bilsemPerDay(state.student) ? null : h('section', { class: 'card task bilsem-task' + (bilsemN ? '' : ' done'), 'data-track': 'bilsem' },
     h('div', { class: 'spread' }, h('p', { class: 'label' }, 'BİLSEM alıştırması'),
       bilsemDone ? h('span', { class: 'tag green' }, `Bugün ${bilsemDone} soru çözdün`) : null),
     bilsemN
       ? [h('div', { class: 'row' }, h('span', { class: 'big num' }, bilsemN), h('span', { class: 'muted' }, `soru · yaklaşık ${Math.max(1, Math.round(bilsem.seconds / 60))} dakika`)),
-         h('button', { class: (mistake.entries.length || topic.entries.length ? '' : 'primary go ') + 'block', onclick: () => runSession('topic', bilsem) }, 'BİLSEM sorularına başla')]
+         h('button', { class: 'primary go block', onclick: () => runSession('topic', bilsem) }, 'BİLSEM sorularına başla')]
       : h('p', { class: 'muted' }, bilsemDone ? 'Bugünkü BİLSEM soruların tamam. Aferin.' : 'Bugün BİLSEM sorusu yok.'));
 
   render(
@@ -1539,24 +1577,42 @@ async function viewHome() {
         } }, 'Okudum ❤'));
       return card;
     }),
-    // "Soruda sorun var" bildirimlerine gelen cevaplar da birer mesaj gibi; "Okudum" deyince kapanır.
-    replies.map((r) => {
-      const card = h('section', { class: 'card msg-card' },
-        h('div', { class: 'spread' }, h('p', { class: 'label' }, 'Bildirdiğin soruya baktım'),
-          h('span', { class: 'tag ' + (r.verdict === 'soru_hatali' ? 'green' : '') }, r.verdict === 'soru_hatali' ? 'Haklıydın' : 'Kontrol ettim')),
-        r.questions?.stem ? h('p', { class: 'small muted' }, r.questions.subject ? [subjTag(r.questions.subject), ' '] : null,
-          r.questions.stem.slice(0, 120) + (r.questions.stem.length > 120 ? '…' : '')) : null,
-        h('div', { class: 'note teacher' }, r.response),
-        h('button', { class: 'ghost small', onclick: async () => {
-          await sb.from('question_feedback').update({ response_seen: true }).eq('id', r.id);
-          card.remove();
-        } }, 'Okudum'));
-      return card;
-    }),
+    bilsemCard,
     sessionCard('mistake', 'Hata tekrarı', mistake, { lead: reasonsLead, tail: togetherTail }),
     sessionCard('topic', 'Konu tekrarı', topic, { tail: topicTail.length ? topicTail : null }),
-    bilsemCard,
+    // "Soruda sorun var" bildirimlerine gelen cevaplar kendi sayfasında durur (velinin isteği, 2026-12-11: "bildirdiğin
+    // soruya baktım kısımlarını başka yere almak istemiştim"; ana sayfa kalabalık olmasın). Burada yalnızca haber verilir.
+    replies.length ? h('section', { class: 'card' }, h('div', { class: 'spread' },
+      h('span', { class: 'small' }, replies.length === 1 ? 'Bildirdiğin bir soruya baktım.' : `Bildirdiğin ${replies.length} soruya baktım.`),
+      h('button', { class: 'ghost small', onclick: () => go('cevaplar') }, 'Cevabı gör'))) : null,
   );
+}
+
+/* Öğrencinin "Soruda sorun var" bildirimlerine gelen cevaplar: "Okudum" deyince kapanır. Ana sayfadan buraya taşındı. */
+async function viewReplies() {
+  loading();
+  const replies = await q(sb.from('question_feedback').select('id, kind, verdict, response, questions(stem, subject)')
+    .eq('student_id', sid()).not('response', 'is', null).eq('response_seen', false).order('checked_at'));
+  const empty = h('p', { class: 'muted', hidden: replies.length > 0 }, 'Okunmamış cevap yok.');
+  const cards = replies.map((r) => {
+    const card = h('section', { class: 'card msg-card' },
+      h('div', { class: 'spread' }, h('p', { class: 'label' }, 'Bildirdiğin soruya baktım'),
+        h('span', { class: 'tag ' + (r.verdict === 'soru_hatali' ? 'green' : '') }, r.verdict === 'soru_hatali' ? 'Haklıydın' : 'Kontrol ettim')),
+      r.questions?.stem ? h('p', { class: 'small muted' }, r.questions.subject ? [subjTag(r.questions.subject), ' '] : null,
+        r.questions.stem.slice(0, 120) + (r.questions.stem.length > 120 ? '…' : '')) : null,
+      h('div', { class: 'note teacher' }, r.response),
+      h('button', { class: 'ghost small', onclick: async () => {
+        await sb.from('question_feedback').update({ response_seen: true }).eq('id', r.id);
+        card.remove();
+        if (!document.querySelector('#app .msg-card')) empty.hidden = false;
+      } }, 'Okudum'));
+    return card;
+  });
+  render(
+    h('header', { class: 'stack', style: 'gap: 6px' },
+      h('h1', {}, 'Bildirdiğin sorular'),
+      h('p', { class: 'muted' }, '"Soruda sorun var" dediğin sorulara baktım. Okuduğunu "Okudum" ile kapat.')),
+    cards, empty);
 }
 
 // Bedava planda yüklemeler sırada bekler (görev günde belli sayıda fotoğraf işler): "bir saat içinde" denmez.
