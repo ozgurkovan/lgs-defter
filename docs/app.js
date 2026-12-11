@@ -450,6 +450,48 @@ async function q(promise) {
 }
 /* Sorgu sayfaları: son */
 
+/* Soru havuzu: seçim için hafif okuma, seçilenler için tam okuma
+   Ana sayfa günün sorularını seçmek için çocuğun konularındaki bütün soruları okur. Kök, şıklar ve çözümle birlikte okununca
+   4. sınıfta 2000'den fazla soru her açılışta 1000'lik sayfalarla art arda iniyordu (velinin gözlemi, 2026-12-09: "neden çok
+   geç yükleniyor?"; ölçüm: açılışın 2 saniyesi). Seçim yalnızca POOL_LIGHT sütunlarına bakar; konular gruplara bölünür ve
+   gruplar aynı anda okunur; 1000 satırı geçen grup (soru sayısı çok olan konular) sayfa sayfa okunur. Seçilen soruların tam
+   hali ayrıca okunur (poolFill); seçim kuralları değişmedi. */
+const POOL_LIGHT = 'id, topic_id, subject, styles, variant_of, variant_of_exam, book_id';
+const POOL_FULL = 'id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id';
+const POOL_TOPICS = 5; // bir istekteki konu sayısı
+async function poolLight(topicIds) {
+  const groups = [];
+  for (let i = 0; i < topicIds.length; i += POOL_TOPICS) groups.push(topicIds.slice(i, i + POOL_TOPICS));
+  return (await Promise.all(groups.map(poolGroup))).flat();
+}
+async function poolGroup(topicIds) {
+  const rows = [];
+  for (let from = 0; ; from += SB_PAGE) {
+    const { data, error } = await sb.from('questions').select(POOL_LIGHT)
+      .in('topic_id', topicIds).eq('active', true).eq('exam_only', false) // gerçek LGS soruları denemeye saklı
+      .order('id').range(from, from + SB_PAGE - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < SB_PAGE) return rows;
+  }
+}
+// Seçilen soruların tam hali. O arada kapatılmış (okunamayan) soru oturuma girmez.
+async function poolFill(entries) {
+  const ids = [...new Set(entries.map((e) => e.question.id))];
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
+  const full = new Map((await Promise.all(chunks.map((part) => q(sb.from('questions').select(POOL_FULL).in('id', part)))))
+    .flat().map((r) => [r.id, r]));
+  const kept = entries.filter((e) => full.has(e.question.id)).map((e) => ({ ...e, question: full.get(e.question.id) }));
+  // Bir maddenin son sorusu düştüyse kalan son sorusu "son" olur (takvim o soruyla ilerler).
+  for (const lost of entries.filter((e) => e.last && !full.has(e.question.id))) {
+    const rest = kept.filter((e) => e.item === lost.item);
+    if (rest.length) rest[rest.length - 1].last = true;
+  }
+  return kept;
+}
+/* Soru havuzu: son */
+
 const urlCache = new Map();
 async function signedUrl(bucket, path) {
   const key = bucket + '/' + path;
@@ -979,8 +1021,7 @@ async function buildSession(track, remaining, busy = new Set()) {
 
   const topicIds = [...new Set(items.map((i) => i.topic_id))];
   const [pool, seenRows, missRows, reserved, books] = await Promise.all([
-    q(sb.from('questions').select('id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id')
-      .in('topic_id', topicIds).eq('active', true).eq('exam_only', false)), // gerçek LGS soruları denemeye saklı
+    poolLight(topicIds),
     q(sb.from('reviews').select('question_id').eq('student_id', sid())),
     q(sb.from('exam_questions').select('topic_id, styles').eq('student_id', sid()).neq('outcome', 'dogru').in('topic_id', topicIds)),
     reservedVariants(),
@@ -1042,7 +1083,7 @@ async function buildSession(track, remaining, busy = new Set()) {
     picked.forEach((p, i) => { used.add(p.id); entries.push({ item: it, question: p, last: i === picked.length - 1 }); });
     seconds += picked.reduce((s, p) => s + maxSeconds(p.subject) + 15, 0);
   }
-  return { entries, shortage, seconds, dueCount: items.length, deferred, shortened };
+  return { entries: await poolFill(entries), shortage, seconds, dueCount: items.length, deferred, shortened };
 }
 /* Ek çalışma: günü gelen tekrarlar bir dersin günlük sayısını doldurmuyorsa açığı kapatır.
    Takipteki konulardan en zayıf olanlardan başlar, her konudan sırayla görülmemiş bir soru alır.
@@ -1054,8 +1095,7 @@ async function buildExtra(remaining, exclude) {
     .eq('student_id', sid()).eq('track', 'topic').eq('state', 'active').gt('due_date', today));
   if (!items.length) return { entries: [], seconds: 0 };
   const [pool, seenRows, reserved] = await Promise.all([
-    q(sb.from('questions').select('id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam')
-      .in('topic_id', [...new Set(items.map((i) => i.topic_id))]).eq('active', true).eq('exam_only', false)),
+    poolLight([...new Set(items.map((i) => i.topic_id))]),
     q(sb.from('reviews').select('question_id').eq('student_id', sid())),
     reservedVariants(),
   ]);
@@ -1078,7 +1118,7 @@ async function buildExtra(remaining, exclude) {
       seconds += maxSeconds(p.subject) + 15;
     }
   }
-  return { entries, seconds };
+  return { entries: await poolFill(entries), seconds };
 }
 
 function overlap(a, set) { return (a || []).filter((s) => set.has(s)).length; }
