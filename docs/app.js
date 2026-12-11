@@ -454,26 +454,55 @@ async function q(promise) {
    Ana sayfa günün sorularını seçmek için çocuğun konularındaki bütün soruları okur. Kök, şıklar ve çözümle birlikte okununca
    4. sınıfta 2000'den fazla soru her açılışta 1000'lik sayfalarla art arda iniyordu (velinin gözlemi, 2026-12-09: "neden çok
    geç yükleniyor?"; ölçüm: açılışın 2 saniyesi). Seçim yalnızca POOL_LIGHT sütunlarına bakar; konular gruplara bölünür ve
-   gruplar aynı anda okunur; 1000 satırı geçen grup (soru sayısı çok olan konular) sayfa sayfa okunur. Seçilen soruların tam
-   hali ayrıca okunur (poolFill); seçim kuralları değişmedi. */
+   gruplar aynı anda okunur. Seçilen soruların tam hali ayrıca okunur (poolFill); seçim kuralları değişmedi.
+   Gerçek çocukta açılış yine 7 saniyeydi (veli, 2026-12-11): binden fazla cevabı olan çocukta "gördüğü sorular" okuması
+   ve soru sayısı çok olan konular (BİLSEM) 1000'lik sayfalarla art arda, üstelik hata, konu ve ek çalışma için üç kez
+   okunuyordu. pagesAtOnce: ilk sayfa toplam sayıyı getirir, kalan sayfalar aynı anda istenir. Ana sayfa ortak okumaları
+   bir kez yapar (homeShared) ve birbirini beklemeyen sorguları aynı anda başlatır. */
 const POOL_LIGHT = 'id, topic_id, subject, styles, variant_of, variant_of_exam, book_id';
 const POOL_FULL = 'id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id';
 const POOL_TOPICS = 5; // bir istekteki konu sayısı
+// make(count): her çağrıda yeni bir sorgu kurar (count: toplam sayı da istensin mi); sıra id'ye göre.
+async function pagesAtOnce(make) {
+  const page = (from) => make(from === 0).order('id').range(from, from + SB_PAGE - 1);
+  const first = await page(0);
+  if (first.error) throw first.error;
+  const rows = [...first.data];
+  if (first.data.length < SB_PAGE) return rows;
+  if (first.count == null) { // toplam sayı gelmediyse sırayla
+    for (let from = SB_PAGE; ; from += SB_PAGE) {
+      const next = await page(from);
+      if (next.error) throw next.error;
+      rows.push(...next.data);
+      if (next.data.length < SB_PAGE) return rows;
+    }
+  }
+  const starts = [];
+  for (let from = SB_PAGE; from < first.count; from += SB_PAGE) starts.push(from);
+  for (const next of await Promise.all(starts.map(page))) {
+    if (next.error) throw next.error;
+    rows.push(...next.data);
+  }
+  return rows;
+}
 async function poolLight(topicIds) {
   const groups = [];
   for (let i = 0; i < topicIds.length; i += POOL_TOPICS) groups.push(topicIds.slice(i, i + POOL_TOPICS));
-  return (await Promise.all(groups.map(poolGroup))).flat();
+  return (await Promise.all(groups.map((part) => pagesAtOnce((count) => sb.from('questions')
+    .select(POOL_LIGHT, count ? { count: 'exact' } : undefined)
+    .in('topic_id', part).eq('active', true).eq('exam_only', false))))).flat(); // gerçek LGS soruları denemeye saklı
 }
-async function poolGroup(topicIds) {
-  const rows = [];
-  for (let from = 0; ; from += SB_PAGE) {
-    const { data, error } = await sb.from('questions').select(POOL_LIGHT)
-      .in('topic_id', topicIds).eq('active', true).eq('exam_only', false) // gerçek LGS soruları denemeye saklı
-      .order('id').range(from, from + SB_PAGE - 1);
-    if (error) throw error;
-    rows.push(...data);
-    if (data.length < SB_PAGE) return rows;
-  }
+// Ana sayfanın üç oturumu (hata, konu, ek çalışma) için ortak okumalar: bir kez okunur, üçü de aynı sonucu kullanır.
+function homeShared() {
+  let hard = null;
+  const shared = {
+    seen: pagesAtOnce((count) => sb.from('reviews').select('question_id', count ? { count: 'exact' } : undefined).eq('student_id', sid())),
+    reserved: reservedVariants(),
+    hard: () => (hard ||= loadBilsemHard()),
+  };
+  // Hiçbir oturum beklemezse (günü gelen madde yoksa) hata sahipsiz kalmasın; bekleyen yine hatayı görür.
+  shared.seen.catch(() => {}); shared.reserved.catch(() => {});
+  return shared;
 }
 // Seçilen soruların tam hali. O arada kapatılmış (okunamayan) soru oturuma girmez.
 async function poolFill(entries) {
@@ -738,7 +767,9 @@ async function start() {
   await setLang(langForProfile(profile));
   // Öğrenci kendi verisiyle çalışır; veli bağlı olduğu bütün çocukları görür ve aralarında geçiş yapar.
   // Öğretmen, sadece velilerin kendisine açtığı çocukları görür (salt okunur).
-  await Promise.all([loadStudents(), loadCurricula()]);
+  // Plan: sekmeler ve kahraman buna bakar (plan.js); okunamazsa hiçbir şey kısıtlanmaz. Öğrenci belli olur olmaz, müfredat
+  // okumasını beklemeden istenir.
+  await Promise.all([loadStudents().then(() => (state.student ? planInfo(true) : null)), loadCurricula()]);
   if (!state.student) {
     if (profile.role === 'parent') return go('settings', 'replace'); // ilk çocuğu Aile bölümünden ekler
     return render(h('div', { class: 'card' },
@@ -748,7 +779,6 @@ async function start() {
         : 'Hesabınız henüz bir öğrenciye bağlanmamış.'),
       h('button', { onclick: signOut }, 'Çıkış yap')));
   }
-  await planInfo(true); // plan: sekmeler ve kahraman buna bakar (plan.js); okunamazsa hiçbir şey kısıtlanmaz
   // Kendini güncellemeden sonra kullanıcının gitmek istediği sayfaya, yenileyince de bulunduğu sayfaya devam edilir
   // (geçmiş kaydı korunur; geri tuşu yine önceki sayfaya döner).
   let resume = null, resumeDepth = null;
@@ -1013,18 +1043,25 @@ function gradeItem(item, results, lgsDate, rareFactor = 1) {
    her birine daha önce hiç görülmemiş bir soru seçilir. remaining derse göre bugün kalan soru
    hakkıdır ve azaltılır; hakkı biten dersin maddeleri ertesi güne kalır (deferred). busy: yoğun dersler;
    onlarda destek soruları atlanır, konu tekrarı TOPIC_QUESTIONS_BUSY soru olur (shortened). */
-async function buildSession(track, remaining, busy = new Set()) {
+/* shared: homeShared() (gördüğü sorular, ayrılmış benzerler, BİLSEM seviyesi); itemsReady: maddelerin önceden başlatılmış
+   okuması. Sorular hafif haliyle seçilir; tam halini çağıran okur (poolFill). */
+const dueItems = (track) => q(sb.from('items').select('*, topics(subject, name, sort, lgs_avg)')
+  .eq('student_id', sid()).eq('track', track).eq('state', 'active').lte('due_date', localDate()));
+// Hakkı kalmamış dersin maddeleri bugün gelmez (hak yalnızca azalır); onların soruları okunmaz. Kitap konuları okunur:
+// sınavı geçmiş kitabın maddesi sorunun kitabına bakılarak ayrılır.
+const duePool = (items, remaining) => poolLight([...new Set(items
+  .filter((i) => (remaining[i.topics?.subject] || 0) > 0 || i.topic_id.endsWith('.kitap-okuma')).map((i) => i.topic_id))]);
+async function buildSession(track, remaining, busy = new Set(), shared = homeShared(), itemsReady = dueItems(track), poolReady = null) {
   const today = localDate();
-  const items = await q(sb.from('items').select('*, topics(subject, name, sort, lgs_avg)')
-    .eq('student_id', sid()).eq('track', track).eq('state', 'active').lte('due_date', today));
+  const items = await itemsReady;
   if (!items.length) return { entries: [], shortage: 0, seconds: 0, dueCount: 0, deferred: 0, shortened: 0 };
 
   const topicIds = [...new Set(items.map((i) => i.topic_id))];
   const [pool, seenRows, missRows, reserved, books] = await Promise.all([
-    poolLight(topicIds),
-    q(sb.from('reviews').select('question_id').eq('student_id', sid())),
+    poolReady || duePool(items, remaining),
+    shared.seen,
     q(sb.from('exam_questions').select('topic_id, styles').eq('student_id', sid()).neq('outcome', 'dogru').in('topic_id', topicIds)),
-    reservedVariants(),
+    shared.reserved,
     topicIds.some((t) => t.endsWith('.kitap-okuma')) ? q(sb.from('books').select('id, exam_date').eq('student_id', sid())) : [],
   ]);
   // Sınavı geçmiş kitabın hataları da gelmez (görev de o maddeleri bekletir).
@@ -1037,7 +1074,7 @@ async function buildSession(track, remaining, busy = new Set()) {
     (r.styles || []).forEach((s) => set.add(s));
   }
 
-  const bilsemHard = items.some((i) => i.topics?.subject === 'bilsem') ? await loadBilsemHard() : new Set();
+  const bilsemHard = items.some((i) => i.topics?.subject === 'bilsem') ? await shared.hard() : new Set();
   for (const it of items) {
     const coef = SUBJECTS[it.topics?.subject]?.coef || 1;
     // LGS'de sık çıkan konu öne geçer (yılda 3+ soru 1,5 kat, hiç çıkmayan yarı ağırlık); ağırlığı olmayan konu 1.
@@ -1083,25 +1120,26 @@ async function buildSession(track, remaining, busy = new Set()) {
     picked.forEach((p, i) => { used.add(p.id); entries.push({ item: it, question: p, last: i === picked.length - 1 }); });
     seconds += picked.reduce((s, p) => s + maxSeconds(p.subject) + 15, 0);
   }
-  return { entries: await poolFill(entries), shortage, seconds, dueCount: items.length, deferred, shortened };
+  return { entries, shortage, seconds, dueCount: items.length, deferred, shortened };
 }
 /* Ek çalışma: günü gelen tekrarlar bir dersin günlük sayısını doldurmuyorsa açığı kapatır.
    Takipteki konulardan en zayıf olanlardan başlar, her konudan sırayla görülmemiş bir soru alır.
    Takvimi bozmaz: sadece yanlış yapılan konunun tekrarı yarına çekilir. */
-async function buildExtra(remaining, exclude) {
+const laterItems = () => q(sb.from('items').select('*, topics(subject, name, sort, lgs_avg)')
+  .eq('student_id', sid()).eq('track', 'topic').eq('state', 'active').gt('due_date', localDate()));
+async function buildExtra(remaining, exclude, shared = homeShared(), itemsReady = laterItems()) {
   if (!Object.keys(remaining).some((s) => remaining[s] > 0)) return { entries: [], seconds: 0 };
-  const today = localDate();
-  const items = await q(sb.from('items').select('*, topics(subject, name, sort, lgs_avg)')
-    .eq('student_id', sid()).eq('track', 'topic').eq('state', 'active').gt('due_date', today));
+  // Hakkı kalmamış dersin konusundan ek soru gelmez; onların soruları okunmaz.
+  const items = (await itemsReady).filter((i) => remaining[i.topics?.subject] > 0);
   if (!items.length) return { entries: [], seconds: 0 };
   const [pool, seenRows, reserved] = await Promise.all([
     poolLight([...new Set(items.map((i) => i.topic_id))]),
-    q(sb.from('reviews').select('question_id').eq('student_id', sid())),
-    reservedVariants(),
+    shared.seen,
+    shared.reserved,
   ]);
   const seen = new Set([...seenRows.map((r) => r.question_id), ...exclude]);
   items.sort((a, b) => (b.consecutive_wrong - a.consecutive_wrong) || (a.step - b.step) || (a.due_date < b.due_date ? -1 : 1));
-  const bilsemHard = items.some((i) => i.topics?.subject === 'bilsem') ? await loadBilsemHard() : new Set();
+  const bilsemHard = items.some((i) => i.topics?.subject === 'bilsem') ? await shared.hard() : new Set();
   const queues = items.map((it) => {
     const cands = shuffle(pool.filter((p) => p.topic_id === it.topic_id && !seen.has(p.id) && !isVariantOf(p, reserved)));
     return { it, cands: it.topics?.subject === 'bilsem' ? bilsemTier(cands, bilsemHard.has(it.topic_id)) : cands };
@@ -1118,7 +1156,7 @@ async function buildExtra(remaining, exclude) {
       seconds += maxSeconds(p.subject) + 15;
     }
   }
-  return { entries: await poolFill(entries), seconds };
+  return { entries, seconds };
 }
 
 function overlap(a, set) { return (a || []).filter((s) => set.has(s)).length; }
@@ -1240,7 +1278,12 @@ async function viewHome() {
   if (state.student && bilsemPerDay(state.student) > 0 && state.bilsemSynced !== sid()) {
     try { await bilsemActivate(state.student); state.bilsemSynced = sid(); } catch (e) { console.error('BİLSEM konuları açılamadı', e); }
   }
-  const [todayCount, reasons, replies, togetherRows, messages, poemLog, bookWork] = await Promise.all([
+  // Oturumların okumaları ana sayfanın öbür sorgularıyla aynı anda başlar (soru havuzu bölümü, app.js başı).
+  const shared = homeShared();
+  const laterReady = laterItems();
+  laterReady.catch(() => {}); // ek çalışmaya hak kalmazsa beklenmez
+  const [mistakeItems, topicItems, planNow, todayCount, reasons, replies, togetherRows, messages, poemLog, bookWork] = await Promise.all([
+    dueItems('mistake'), dueItems('topic'), planInfo(),
     q(sb.from('reviews').select('id, track, correct, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00')),
     q(sb.from('exam_questions').select('id').eq('student_id', sid()).neq('outcome', 'dogru')
       .is('student_reason', null).not('diagnosis_cause', 'is', null)),
@@ -1262,7 +1305,6 @@ async function viewHome() {
   const { plan, holiday, factor: holidayX } = dailyPlanToday(state.student); // tatilde katlanır
   // Bedava planda BİLSEM günde en çok bilsem_day soru (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli
   // olsun"); okul sorularının günlük sınırından ayrı sayılır (plan.js).
-  const planNow = await planInfo();
   if (planNow.bilsem_day != null && plan.bilsem > planNow.bilsem_day) plan.bilsem = planNow.bilsem_day;
   const dailyTarget = planTotal(plan);
   const remaining = { ...plan };
@@ -1270,18 +1312,22 @@ async function viewHome() {
   planCount.forEach((r) => { const s = r.questions?.subject; if (s in remaining) remaining[s]--; });
   // Yoğun gün (velinin isteği, 2026-10-31): bir dersin günü gelen hata ve konu tekrarları, destek sorularıyla birlikte
   // o dersin kalan hakkını aşıyorsa o derste destek soruları atlanır, konu tekrarı 3 soru olur.
-  const dueRows = await q(sb.from('items').select('track, support, topics(subject)').eq('student_id', sid()).eq('state', 'active')
-    .in('track', ['mistake', 'topic']).lte('due_date', localDate()));
   const demand = {};
-  for (const it of dueRows) {
+  for (const it of [...mistakeItems, ...topicItems]) {
     const s = it.topics?.subject;
     if (s) demand[s] = (demand[s] || 0) + (it.track === 'mistake' ? 1 : TOPIC_QUESTIONS_PER_REVIEW) + (it.support || 0);
   }
   const busy = new Set(Object.keys(demand).filter((s) => demand[s] > (remaining[s] || 0)));
-  const mistake = await buildSession('mistake', remaining, busy);
-  const topic = await buildSession('topic', remaining, busy);
+  // Konu tekrarının soruları hata tekrarınınkilerle aynı anda okunur: hak yalnızca azaldığı için şimdiki hakla okunan
+  // konular, hata tekrarından sonra gerekecek olanları kapsar.
+  const topicPool = topicItems.length ? duePool(topicItems, remaining) : null;
+  topicPool?.catch(() => {});
+  const mistake = await buildSession('mistake', remaining, busy, shared, mistakeItems);
+  const topic = await buildSession('topic', remaining, busy, shared, topicItems, topicPool);
   const dueNow = mistake.entries.length + topic.entries.length;
-  const extra = await buildExtra(remaining, [...mistake.entries, ...topic.entries].map((e) => e.question.id));
+  const extra = await buildExtra(remaining, [...mistake.entries, ...topic.entries].map((e) => e.question.id), shared, laterReady);
+  // Seçilen soruların tam hali (kök, şıklar, çözüm) üç oturum için birlikte okunur.
+  [mistake.entries, topic.entries, extra.entries] = await Promise.all([mistake.entries, topic.entries, extra.entries].map(poolFill));
   // Bedava planda günde 20 soru (plan.js): önce hata tekrarı, sonra konu tekrarı, ek çalışma, kitap soruları sığar.
   // BİLSEM soruları bu sınıra sayılmaz, kesilmez: kendi günlük sayısı yukarıda sınırlandı.
   const planLeft = planDailyLeft(planNow, planCounted(todayCount));

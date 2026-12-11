@@ -96,6 +96,10 @@ Her maddenin yanında nasıl denendiği yazar:
   konular beşerli gruplarla aynı anda istenir, seçilen soruların tam hali ayrıca okunur (velinin gözlemi, 2026-12-09: "neden
   çok geç yükleniyor?"; 4. sınıf test öğrencisinde soru okuması 2 saniyeden yarım saniyenin altına indi). Seçim kuralları,
   sayılar ve oturumdaki sorular aynı kalır; hata, konu tekrarı ve ek çalışma oturumunda soru kökü ve şıklar görünür. [A], [E]
+  Gerçek çocukta açılış yine 7 saniyeydi (veli, 2026-12-11): binden fazla cevabı olan çocukta gördüğü soruların okuması ve
+  soru sayısı çok olan konular 1000'lik sayfalarla art arda, üç oturum için ayrı ayrı okunuyordu. Bu okumalar bir kez
+  yapılır, sayfalar aynı anda istenir; ana sayfanın birbirini beklemeyen sorguları aynı anda başlar; hakkı kalmamış dersin
+  soruları okunmaz. [A], binden fazla cevabı olan hesapta [E]
 - Soru çözerken ve denemedeyken geri tuşu önce sorar. Denemede süre işlemeye devam eder ve deneme telefonda saklanır. [A]
 - Sayfa yenilenince aynı sayfada kalınır. Aynı sekmede çıkış yapıp başka biri girerse kendi ilk sayfasından başlar. [E]
 
