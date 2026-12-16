@@ -1,5 +1,5 @@
 # Telafio
 
-https://ozgurkovan.github.io/lgs-defter/
+https://app.telafio.com/
 
 Tüm hakları saklıdır.
