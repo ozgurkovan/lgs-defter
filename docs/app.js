@@ -952,14 +952,14 @@ function viewLogin() {
    feedback için"). Davet koduyla: kod bir gruba verilir ve sayılıdır (supabase/signup.sql); hesabı sunucu işlevi açar
    (family, action 'signup'). Bağlantıdaki ?kod=… kodu doldurur. Onay metni kabul edilmeden hesap açılmaz; metnin sürümü
    kayıtla birlikte saklanır. Çocukları veli girişten sonra Ayarlar → Aile'den ekler. */
-const CONSENT_VERSION = '2026-12-01';
+const CONSENT_VERSION = '2026-12-16';
 const CONSENT_TEXT = [
   ['Kimiz', 'Telafio, çocukların yanlış yaptığı soruları ve konuları düzenli tekrarlarla çalışmasına yardım eden bir uygulamadır.'],
   ['Hangi bilgileri tutuyoruz', 'Sizin adınız ve e-posta adresiniz. Çocuğunuz için yazdığınız ad (takma ad olabilir), sınıfı, çözdüğü sorular, verdiği cevaplar ve süreler, yüklediği deneme, soru ve kitap sayfası fotoğrafları. Kimlik numarası, adres ya da okul adı istemiyoruz.'],
   ['Ne için kullanıyoruz', 'Çocuğunuzun çalışma planını, yanlışlarının tekrarlarını ve size gösterilen raporu hazırlamak için. Reklam göstermiyoruz, bilgilerinizi satmıyoruz ve reklam amacıyla kimseyle paylaşmıyoruz.'],
   ['Fotoğraflar ve yapay zekâ', 'Yüklenen fotoğrafları yapay zekâ okur: denemeyi notlar, sorunun çözümünü yazar, çocuğun takıldığı konuyu belirler. Yüklediğiniz soru yalnızca sizin ailenize gösterilir. Hangi konunun ve kazanımın sorulduğu bilgisi, bütün öğrenciler için kendi yazdığımız yeni soruları hazırlarken kullanılır. Fotoğraflarda başkalarının adı ya da yüzü görünmemesine dikkat edin.'],
   ['Kimler işliyor', 'Bilgiler bulut hizmet sağlayıcılarımızın sunucularında saklanır ve yapay zekâ hizmet sağlayıcımız tarafından işlenir; bu sunucular yurt dışında olabilir.'],
-  ['Silme ve sorular', 'Bir çocuğun hesabını ve fotoğraflarını Ayarlar → Aile bölümünden silebilirsiniz. Kendi hesabınızın silinmesini ya da bilgilerinizin bir kopyasını Ayarlar → Bize yazın bölümünden isteyebilirsiniz.'],
+  ['Silme ve sorular', 'Bir çocuğun hesabını ve fotoğraflarını Ayarlar → Aile bölümünden silebilirsiniz. Kendi hesabınızı Ayarlar sayfasının en altındaki “Hesabımı sil” ile silebilirsiniz. Yedeklerdeki kopyalar en geç 30 gün içinde silinir. Bilgilerinizin bir kopyasını Ayarlar → Bize yazın bölümünden isteyebilirsiniz.'],
   ['Onayınız', 'Hesap açarak 18 yaşından büyük olduğunuzu, ekleyeceğiniz çocukların velisi ya da yasal temsilcisi olduğunuzu ve bilgilerin yukarıda anlatıldığı şekilde işlenmesini kabul ettiğinizi onaylarsınız.'],
 ];
 function viewSignup() {
@@ -5148,7 +5148,8 @@ function viewSettings() {
       newPasswordForm(() => {})),
     h('section', { class: 'card' },
       h('p', { class: 'small muted' }, 'Ana ekrana eklemek için: Safari’de paylaş düğmesi → “Ana Ekrana Ekle”.'),
-      h('button', { class: 'block', onclick: signOut }, 'Çıkış yap')));
+      h('button', { class: 'block', onclick: signOut }, 'Çıkış yap')),
+    isParent ? deleteAccountSection() : null);
 }
 
 // Süreyi "52 dk" ya da "4 sa 10 dk" yazar.
@@ -5811,6 +5812,58 @@ function familySection() {
       kids.length ? addForm('teacher') : null);
   }).catch((e) => fill(box, h('h2', {}, 'Aile'), h('p', { class: 'error small' }, e.message)));
   return box;
+}
+
+// "Hesabımı sil" (velinin isteği, 2026-12-16): Ayarlar'ın en altında, kapalı durur. Açılınca sunucudan hangi çocukların
+// silineceği, hangilerinin öbür velide kalacağı gelir; veli listeyi görür, şifresini yazar ve onaylar. Silme işini
+// aile işlevi yapar (family, delete_account); liste arada değiştiyse sunucu silmez.
+function deleteAccountSection() {
+  const body = h('div', { class: 'stack', style: 'gap: 10px; margin-top: 12px' });
+  const paint = async () => {
+    fill(body, h('p', { class: 'small muted' }, 'Yükleniyor…'));
+    let plan;
+    try { plan = await familyCall({ action: 'account_plan' }); } catch (e) { fill(body, h('p', { class: 'error small' }, e.message)); return; }
+    if (plan.team) { fill(body, h('p', { class: 'small muted' }, 'Bu bir ekip hesabı; buradan silinemez.')); return; }
+    const names = (list) => h('ul', { class: 'small', translate: 'no' }, list.map((c) => h('li', {}, c.name)));
+    const pass = h('input', { id: 'del-password', type: 'password', autocomplete: 'current-password' });
+    const ok = h('input', { id: 'del-ok', type: 'checkbox' });
+    const msg = h('p', { class: 'error small', role: 'alert', hidden: true });
+    const go = h('button', { class: 'danger block', type: 'submit', disabled: true }, 'Hesabımı kalıcı olarak sil');
+    const ready = () => { go.disabled = !(ok.checked && pass.value); };
+    pass.addEventListener('input', ready);
+    ok.addEventListener('change', ready);
+    fill(body,
+      h('p', { class: 'small' }, 'Hesabınız, mesajlarınız ve yüklediğiniz kitap sayfaları silinir. Geri alınamaz.'),
+      plan.deleted.length ? [h('p', { class: 'small error' }, 'Başka velisi olmayan bu çocukların hesapları, çalışmaları ve fotoğrafları da silinir:'), names(plan.deleted)] : null,
+      plan.kept.length ? [h('p', { class: 'small' }, 'Bu çocuklar silinmez, öbür velide kalır:'), names(plan.kept)] : null,
+      h('p', { class: 'small muted' }, 'Yedeklerdeki kopyalar en geç 30 gün içinde silinir.'),
+      h('form', { class: 'stack', style: 'gap: 10px', onsubmit: async (e) => {
+        e.preventDefault();
+        if (go.disabled) return;
+        go.disabled = true; pass.disabled = true; ok.disabled = true; msg.hidden = true;
+        go.textContent = t('Siliniyor… Sayfayı kapatmayın.');
+        try {
+          await familyCall({ action: 'delete_account', password: pass.value, expected: plan.deleted.map((c) => c.id) });
+        } catch (err) {
+          msg.textContent = t(err.message); msg.hidden = false;
+          go.textContent = t('Hesabımı kalıcı olarak sil');
+          pass.disabled = false; ok.disabled = false; pass.value = '';
+          ready();
+          return;
+        }
+        await signOut();
+        toast('Hesabınız silindi.');
+      } },
+      h('label', { class: 'field' }, 'Şifreniz', pass),
+      h('label', { class: 'row small su-ok', for: 'del-ok' }, ok, h('span', {}, 'Silinen bilgilerin geri getirilemeyeceğini anladım.')),
+      msg, go));
+  };
+  let opened = false;
+  return h('details', { class: 'card', id: 'del-account', ontoggle: (e) => {
+    if (!e.currentTarget.open || opened) return;
+    opened = true;
+    paint();
+  } }, h('summary', {}, 'Hesabımı sil'), body);
 }
 
 // Velinin Günlük planındaki tatil satırı: tatilde günlük soru kaç kat (aynı, 1,5, 2, 3 kat), yaklaşan tatiller (Türkiye
