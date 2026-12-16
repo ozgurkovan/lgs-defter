@@ -359,6 +359,7 @@ function toast(msg) {
 // replaceChildren boş değerleri "null" yazısı olarak basar; bu yardımcı onları atlar.
 function fill(el, ...nodes) {
   el.replaceChildren(...nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false));
+  return el;
 }
 
 function render(...nodes) {
@@ -371,6 +372,7 @@ function render(...nodes) {
         studentSwitcher(),
         h('button', { class: 'ghost small', onclick: signOut }, 'Çıkış yap'))
     : null;
+  if (typeof inkReset === 'function') inkReset(); // karalama kâğıdı (draw.js; app.js'ten sonra yüklenir)
   fill(app, bar, ...nodes);
   renderTabs();
 }
@@ -1784,6 +1786,7 @@ function showQuestion() {
       chosenAt = Date.now();
       choiceBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
       confirmRow.hidden = false;
+      inkPicked();
       // Uzun soruda "Cevabı gönder" ekranın altında kalırsa çocuk aramasın: görünene kadar kendiliğinden kayar.
       confirmRow.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
     }, 'data-k': k }, h('b', {}, k), h('span', {}, question.choices[k])));
@@ -2124,14 +2127,17 @@ function showQuestion() {
     setTimeout(() => { if (!memoId && memoLeft > 0) reveal(); }, 15000); // görsel hiç gelmediyse çocuk boş ekranda kalmasın
   }
 
+  // Karalama kâğıdı ve fosforlu kalem (draw.js). Görsel hafıza sorusunda yok: şekiller kâğıda kopyalanırdı.
+  const qCard = h('section', { class: 'card' });
   render(
     h('div', { class: 'qhead stack', style: 'gap: 8px' },
       h('div', { class: 'spread' },
         h('button', { class: 'ghost', onclick: () => { clearInterval(timerId); go(ss.returnTo || 'home'); } }, '← Ara ver'),
+        memory ? null : inkButton(),
         timer),
       h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': ss.entries.length, 'aria-valuenow': ss.index },
         h('i', { style: `width: ${(ss.index / ss.entries.length) * 100}%` }))),
-    h('section', { class: 'card' },
+    fill(qCard,
       h('div', { class: 'spread' },
         h('div', { class: 'row' }, subjTag(subject), h('span', { class: 'small muted' }, item.topics?.name || ''),
           // Hata tekrarında, daha önce yanlış yaptığı sorunun değiştirilmiş hâli ya da benzeri.
@@ -2147,7 +2153,9 @@ function showQuestion() {
       reportLink,
       // Hata tekrarında da (velinin sorusu, 2026-11-16: denemedeki yanlışlar konusu işlenmemiş olsa da hata tekrarına girer).
       ['topic', 'mistake', 'extra'].includes(ss.track) && ['topic', 'mistake'].includes(entry.item.track) && entry.item.topics?.subject !== 'bilsem' ? notTaughtBtn : null), // BİLSEM okul konusu değil
-    report);
+    report,
+    memory ? null : inkPanel());
+  if (!memory) inkShow(question.id, qCard);
 }
 
 async function saveItemGrade(item, results) {
@@ -3506,13 +3514,14 @@ function showExam(exam) {
     const choiceBtns = ['A', 'B', 'C', 'D'].filter((k) => qn.choices?.[k] !== undefined).map((k) =>
       h('button', { class: 'choice', 'aria-pressed': String(ans === k), onclick: () => {
         if (exam.answers[qn.id] === k) delete exam.answers[qn.id]; else exam.answers[qn.id] = k;
-        storeExam(exam); draw();
+        storeExam(exam); draw(); inkPicked();
       } }, h('b', {}, k), h('span', {}, qn.choices[k])));
     const grid = h('div', { class: 'exam-grid' }, exam.questions.map((x, i) =>
       h('button', { class: 'exam-cell' + (exam.answers[x.id] ? ' done' : '') + (exam.marks[x.id] ? ' marked' : '') + (i === exam.current ? ' now' : ''),
         'aria-label': `${i + 1}. soru`, onclick: () => go2(i) }, i + 1)));
+    const qCard = h('section', { class: 'card' });
     fill(body,
-      h('section', { class: 'card' },
+      fill(qCard,
         h('div', { class: 'spread' },
           h('div', { class: 'row' }, subjTag(qn.subject), h('span', { class: 'small muted' }, `${inSubject.indexOf(qn) + 1}. soru`)),
           h('span', { class: 'small muted num' }, `${exam.current + 1}/${total}`)),
@@ -3527,6 +3536,7 @@ function showExam(exam) {
           h('button', { class: 'ghost', disabled: exam.current === 0 || null, onclick: () => go2(exam.current - 1) }, '‹ Önceki'),
           h('button', { class: exam.current === total - 1 ? 'ghost' : 'primary', disabled: exam.current === total - 1 || null, onclick: () => go2(exam.current + 1) }, 'Sonraki ›'))),
       h('details', {}, h('summary', { class: 'small' }, `Soru haritası · ${Object.keys(exam.answers).length}/${total} cevaplandı`), grid));
+    inkShow(qn.id, qCard); // karalama kâğıdı: önceki soruya dönünce çizimleri durur
   };
 
   render(
@@ -3536,6 +3546,7 @@ function showExam(exam) {
           if (!confirm('Denemeden çıkarsan süre işlemeye devam eder; Deneme sayfasından kaldığın yere dönebilirsin. Çıkılsın mı?')) return;
           spend(); storeExam(exam); clearInterval(state.examTimer); state.exam = null; go('upload');
         } }, '← Ara ver'),
+        inkButton(),
         timer,
         h('button', { class: 'ghost', onclick: () => {
           const empty = total - Object.keys(exam.answers).length;
@@ -3543,7 +3554,7 @@ function showExam(exam) {
           spend(); finishExam(exam, 'Bitirdi');
         } }, 'Bitir')),
       h('p', { class: 'small muted' }, exam.title)),
-    body);
+    body, inkPanel());
   draw();
   tick();
   state.examTimer = setInterval(tick, 1000);

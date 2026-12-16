@@ -144,11 +144,11 @@ nav.tabs svg { stroke-width: 2.2; }
    kaydırmadan işaretlenir (velinin gözlemi, 2026-12-13: "tablette hâlâ aşağıya kaydırıp işaretlememiz gerekiyor").
    Cevaptan sonraki açıklama iki sütunun altında, bütün genişlikte durur. */
 @media (min-width: 900px) {
-  #app:has(> .qhead + .card + .choices) { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; align-items: start; }
-  #app:has(> .qhead + .card + .choices) > * { grid-column: 2; }
-  #app:has(> .qhead + .card + .choices) > .qhead { grid-column: 1 / -1; }
-  #app:has(> .qhead + .card + .choices) > .qhead + .card { grid-column: 1; grid-row: 2 / span 3; }
-  #app:has(> .qhead + .card + .choices) > .choices + .stack + .stack { grid-column: 1 / -1; }
+  #app:not(.ink-split):has(> .qhead + .card + .choices) { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; align-items: start; }
+  #app:not(.ink-split):has(> .qhead + .card + .choices) > * { grid-column: 2; }
+  #app:not(.ink-split):has(> .qhead + .card + .choices) > .qhead { grid-column: 1 / -1; }
+  #app:not(.ink-split):has(> .qhead + .card + .choices) > .qhead + .card { grid-column: 1; grid-row: 2 / span 3; }
+  #app:not(.ink-split):has(> .qhead + .card + .choices) > .choices + .stack + .stack { grid-column: 1 / -1; }
 }
 
 /* Soru ekranında ilerleme düğmeleri hep ekranda (velinin isteği, 2026-12-13: "soruları sığdırmaya çalışalım, kaydırmadan
@@ -157,6 +157,33 @@ nav.tabs svg { stroke-width: 2.2; }
 .q-bar { position: sticky; bottom: 0; z-index: 6; background: var(--paper); padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -10px 10px -10px rgba(0, 0, 0, .22); }
 .q-bar[hidden] { display: none; }
+
+/* Karalama kâğıdı (draw.js): üstteki "Kalem" düğmesi açar. Geniş ekranda soru ve şıklar solda, kareli kâğıt sağda ekran boyunca
+   durur; telefonda kâğıt alttan açılır. Kapalıyken soru ekranının düzeni değişmez. */
+.qhead .ink-toggle { padding-inline: 12px; border-color: var(--rule); background: var(--card); }
+.qhead .ink-toggle[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.ink-card { position: relative; }
+.ink-over { position: absolute; left: 0; top: 0; width: 100%; z-index: 2; pointer-events: none; }
+.inking .ink-over { pointer-events: auto; touch-action: none; cursor: crosshair; }
+.ink-panel { display: flex; flex-direction: column; background: var(--card); border: 2px solid var(--rule); border-radius: var(--radius); overflow: hidden; user-select: none; -webkit-user-select: none; }
+.ink-panel[hidden] { display: none; }
+.ink-bar { display: flex; gap: 4px; padding: 4px; align-items: center; border-bottom: 1px solid var(--rule); }
+.ink-gap { flex: 1; }
+.ink-tool { width: 46px; min-width: 0; min-height: 44px; padding: 0; font-size: 1.2rem; border-color: transparent; background: transparent; flex: 0 1 46px; }
+.ink-tool[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ink-pad { flex: 1; width: 100%; min-height: 0; touch-action: none; cursor: crosshair;
+  background-image: linear-gradient(var(--ink-grid) 1px, transparent 1px), linear-gradient(90deg, var(--ink-grid) 1px, transparent 1px); background-size: 24px 24px; --ink-grid: color-mix(in srgb, var(--accent) 13%, transparent); }
+@media (min-width: 700px) {
+  #app.ink-split { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; align-content: start; padding-bottom: 8px; }
+  #app.ink-split > * { grid-column: 1; margin-bottom: 8px; }
+  #app.ink-split > .qhead { grid-column: 1 / -1; }
+  #app.ink-split > .ink-panel { margin-bottom: 0; grid-column: 2; grid-row: 2 / span 12; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--ink-top, 70px)); height: calc(100dvh - var(--ink-top, 70px) - 22px - env(safe-area-inset-top, 0px)); }
+}
+@media (max-width: 699.98px) {
+  .ink-panel { position: fixed; left: 0; right: 0; bottom: 0; height: calc(46dvh + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 20; border-radius: 18px 18px 0 0; border-width: 2px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .2); }
+  #app.ink-sheet { padding-bottom: calc(48dvh + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 480px) { .ink-word { display: none; } }
 
 /* "Sorun var" bildirimi (reportForm): soru havuzunda olmayan içerikte de (anlatım kartı, kelime, sözlü soru). */
 .report-box { width: 100%; }
