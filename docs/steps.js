@@ -296,6 +296,16 @@ const stepVoice = (en) => {
   return pool.find((v) => /online|natural/i.test(v.name)) || pool[0] || null;
 };
 window.speechSynthesis?.getVoices(); // sesler geç yüklenir; ilk dokunuşta hazır olsun
+// Deneme aşamasındaki özelliğin etiketi (velinin kararı, 2026-12-18: "emin olmadıklarımıza BETA diyelim, veliler görüp
+// bu ne demesin"). Şimdilik makine sesiyle okuma taşır: Adım adım, konu anlatımı ve klavye oyununun sesli anlatımı.
+// İlk dokunuşta ne demek olduğu bir kez söylenir.
+const betaTag = () => h('span', { class: 'beta-tag' }, 'BETA');
+let betaTold = false;
+function betaTell() {
+  if (betaTold || typeof toast !== 'function') return;
+  betaTold = true;
+  toast('Sesli okuma deneme aşamasında: şimdilik makine sesi okuyor.');
+}
 function stepSpeak(text) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
   const en = typeof LANG === 'string' && LANG === 'en', voice = stepVoice(en);
@@ -303,6 +313,7 @@ function stepSpeak(text) {
     if (typeof toast === 'function') toast('Bu cihazda Türkçe okuma sesi yüklü değil. Windows\'ta Ayarlar → Saat ve dil → Konuşma bölümünden Türkçe ses eklenebilir.');
     return;
   }
+  betaTell();
   const u = new SpeechSynthesisUtterance(text.replace(/[\u{1F300}-\u{1FAFF}]/gu, ''));
   u.voice = voice;
   u.lang = voice.lang;
@@ -325,7 +336,7 @@ function stepsView(steps) {
         if (fig) fig.innerHTML = figHtml;
         return h('li', { class: 'step' + (i === shown - 1 ? ' now' : '') },
           h('div', { class: 'step-row' }, h('p', {}, st.text),
-            canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(st.text) }, '🔊') : null),
+            canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(st.text) }, '🔊', betaTag()) : null),
           fig);
       })),
       h('div', { class: 'row' },

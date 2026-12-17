@@ -702,7 +702,11 @@ function drawTyping(run) {
     const v = run.view = { guide: h('div', { class: 'ty-guide', role: 'status' }), target: h('div', { class: 'ty-target' }),
       typed: h('div', { class: 'ty-typed' }), count: h('span', { class: 'small muted num' }), bar: h('i') };
     const voice = sayVoice() ? h('button', { class: 'ghost small' }) : null;
-    const voiceLabel = () => { if (voice) voice.textContent = typingVoice ? '🔊 Sesli anlatım açık' : '🔇 Sesli anlatım kapalı'; };
+    const voiceLabel = () => {
+      if (!voice) return;
+      voice.textContent = typingVoice ? '🔊 Sesli anlatım açık' : '🔇 Sesli anlatım kapalı';
+      if (typeof betaTag === 'function') voice.append(betaTag());   // makine sesi: deneme aşamasında (steps.js)
+    };
     if (voice) voice.onclick = () => {
       typingVoice = !typingVoice;
       try { localStorage.setItem('defter.typingVoice', typingVoice ? '1' : '0'); } catch (e) { /* önemli değil */ }

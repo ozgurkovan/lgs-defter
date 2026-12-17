@@ -289,7 +289,7 @@ function lessonView(lesson, opts = {}) {
       if (!c.ask) solved.add(at);
       fill(box, bar,
         h('div', { class: 'spread' }, h('span', { class: 'label' }, `Kart ${cardNo} / ${cardAll}`),
-          canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(c.text) }, '🔊') : null),
+          canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(c.text) }, '🔊', betaTag()) : null),
         h('p', { class: 'lesson-text' }, c.text), fig, ask,
         wait, next, h('div', { class: 'spread' }, h('div', { class: 'row' }, back), more),
         flag('card:' + (lesson.cards.indexOf(c) + 1), (c.ask ? c.ask.q + ' || ' : '') + c.text, !!c.ask));
