@@ -30,7 +30,7 @@ const FEED_FOODS = [
   { id: 'pasta', name: 'Pasta', emoji: '🍰', k: 0.3, value: 18, treat: true },
 ];
 // Besleme açık mı: veli seçtiyse o; seçmediyse 7. sınıfa kadar açık.
-const feedOn = (p) => p?.hero_feed ?? ((p?.grade || 8) <= 7);
+const feedOn = (p) => p?.hero_feed ?? ((p?.grade ?? 8) <= 7);
 const feedStart = (p) => (p?.hero_feed_at && new Date(p.hero_feed_at) > new Date(FEED_START) ? p.hero_feed_at : FEED_START);
 const feedPaused = (p) => Array.isArray(p?.hero_pauses) && p.hero_pauses.some((x) => Array.isArray(x) && x[0] && !x[1]);
 const feedPrice = (food) => Math.max(1, Math.round(food.k * FEED_PRICE_PLAN));

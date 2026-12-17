@@ -216,3 +216,5 @@ html { touch-action: manipulation; overflow-x: hidden; overflow-x: clip; }
 #app { overflow-x: clip; }
 .stem, .note, .choice > span, .word-opt, .lesson-text, .lesson-q { overflow-wrap: break-word; overflow-wrap: anywhere; }
 .choice > span { min-width: 0; }
+/* Soru kökünün yanındaki dinle düğmesi (app.js: questionSayOn): satırın içinde, parmakla basılacak kadar büyük. */
+.stem-say { flex-direction: row; gap: 4px; vertical-align: middle; min-height: 36px; padding: 2px 10px; font-size: 1.1rem; }

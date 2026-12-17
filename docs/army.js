@@ -90,7 +90,7 @@ function armyMedalSvg(m, state = 'earned') {
     + '</svg>';
 }
 // Açık mı: veli seçtiyse o; seçmediyse 7. sınıfa kadar açık (besleme gibi).
-const armyOn = (p) => p?.hero_army ?? ((p?.grade || 8) <= 7);
+const armyOn = (p) => p?.hero_army ?? ((p?.grade ?? 8) <= 7);
 // Çocuğun ekranında açık mı: velinin ayarı ve plan (bedava planda kapalı; plan.js). Velinin ayar satırı armyOn'a bakar.
 const armyOpen = (p) => armyOn(p) && (typeof planHas !== 'function' || planHas('army', p));
 const armyUs = (p) => /^us/.test(p?.curriculum || '');
@@ -333,7 +333,7 @@ const BATTLE_COLORS = [['#9B8CFF', '#6E5BD9', '#C9C0FF'], ['#4FD1C5', '#2C9C92',
 // Zor soru (doğruysa el bombası): hata tekrarındaki soru (önce yanlış yapmıştı) ya da uzun soru (hedef süresi 2 dakika ve
 // üstü; 4. sınıfa kadar 1,5 dakika ve üstü, küçüklerin soruları daha kısa).
 function battleHard(track, targetSeconds, grade = 8) {
-  return track === 'mistake' || (Number(targetSeconds) || 0) >= ((Number(grade) || 8) <= 4 ? 90 : 120);
+  return track === 'mistake' || (Number(targetSeconds) || 0) >= ((grade == null || Number.isNaN(Number(grade)) ? 8 : Number(grade)) <= 4 ? 90 : 120);
 }
 // Savaşın cephanesi ve düşmanı: correct doğru, wrong yanlış (boş dahil), hard doğruların kaçı zor; kind 'session' (oturum)
 // ya da 'exam' (deneme, ana gemiyle). Her doğru bir mermi, zor doğru el bombası (oturumda en çok 3, denemede 5); 3 uzaylı ve
@@ -342,7 +342,7 @@ function battleSetup(correct, wrong, hard = 0, kind = 'session', grade = 8) {
   correct = Math.max(0, correct | 0);
   wrong = Math.max(0, wrong | 0);
   hard = Math.min(correct, Math.max(0, hard | 0));
-  const exam = kind === 'exam', g = Number(grade) || 8, grenades = Math.min(exam ? 5 : 3, hard);
+  const exam = kind === 'exam', g = grade == null || Number.isNaN(Number(grade)) ? 8 : Number(grade), grenades = Math.min(exam ? 5 : 3, hard);
   return {
     exam,
     bullets: Math.min(exam ? 40 : 30, correct - grenades),
@@ -1834,7 +1834,7 @@ const DANCE_ARROW = { left: '←', right: '→', up: '↑', down: '↓' };
 // fazla, en çok 6. Her turda 3 deneme hakkı.
 function danceSetup(correct, grade) {
   const rounds = Math.min(5, Math.ceil(Math.max(0, Math.floor(+correct || 0)) / 3));
-  const first = (grade || 8) <= 3 ? 2 : 3;
+  const first = (grade ?? 8) <= 3 ? 2 : 3;
   return { rounds, lens: Array.from({ length: rounds }, (_, i) => Math.min(6, first + i)), tries: 3 };
 }
 // Uzaylının dansı: len hareket, aynı hareket üst üste en çok iki kez. rnd: 0–1 arası sayı veren işlev (denemede sabit).
