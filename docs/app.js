@@ -748,7 +748,7 @@ const rootTab = () => (state.profile?.role === 'student' ? 'home' : state.studen
 // Rolün açabildiği sayfalar: aynı sekmede başka biri giriş yapınca geçmişteki eski sayfalar buna göre süzülür.
 // ABD'de İngilizce kelime kartları yok (yabancı dil ABD öğrencisi için ayrı bir iş).
 const allowedTabs = () => (state.profile?.role === 'student'
-  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti', 'cevaplar']
+  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'tasarla', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti', 'cevaplar']
   : ['report', 'questions', 'topics', 'upload', 'ask', 'book', 'settings', 'together', 'cikti', // ask: veli de çocuğunun yapamadığı soruları yükler
     'sozlu', ...(state.profile?.role === 'parent' ? ['feedback'] : [])]); // sozlu: BİLSEM sözlü çalışma (veli ve öğretmen); feedback: "Bize yazın", yalnızca velide
 function goBack() {
@@ -814,6 +814,7 @@ function go(tab, how = 'push') {
     settings: viewSettings, report: viewReport, reasons: viewReasons, questions: viewQuestions,
     together: viewTogether, words: viewWords, shop: viewShop, typing: viewTyping, // klavye dersleri: typing.js
     hero: viewHero, // kahramanı besleme: feed.js
+    tasarla: viewHeroDesign, // öğrenci kahramanını hazır parçalardan tasarlar
     cevaplar: viewReplies, // öğrenci: bildirdiği sorulara gelen cevaplar
     cikti: viewExport, // yapamadığı soruları yazdırma ve Excel'e aktarma: export.js
     feedback: viewFeedback, // veli: bize yazın
@@ -4208,21 +4209,158 @@ function itemIcon(it, size) {
 // Kahramanın görünüşü (profiles.hero_look): veli Aile bölümünden seçer ya da saatlik iş vesikalık fotoğraftan benzetir.
 // { ten, sac, goz: renk sırası; model: saç modeli; gozluk; cil: çil; yuz, kas, gozsekli, burun, agiz, kulak: yüzün
 // çizgileri }. Seçilmeyen saç kız ya da erkek oluşuna göre varsayılanı kullanır; yüzün çizgilerinde '' eski yüzdür.
+// Seçenekler yalnızca sona eklenir (renkler sırasıyla saklanır): eski kahramanların görünüşü değişmez. Çocuk da veli de
+// kahramanı bu hazır, hep sevimli parçalardan tasarlar (velinin isteği, 2026-12-17: fotoğraf alınmaz, her parçada ~20 seçenek).
 const HERO_LOOK = {
-  ten: ['#FCE1CF', '#F5CBA7', '#E9B58C', '#D39B6A', '#A8704A', '#7B4B2E'],
-  sac: ['#1F1A17', '#3B2418', '#4A2E1F', '#6B3E26', '#93623A', '#C9954F', '#E8C77A', '#A9472A'],
-  goz: ['#2D2A32', '#5B3A24', '#7C6A35', '#3F7D4E', '#3F6FB2'],
+  ten: ['#FCE1CF', '#F5CBA7', '#E9B58C', '#D39B6A', '#A8704A', '#7B4B2E', '#F8D5C0', '#F0C29A', '#C68A5E', '#5E3A24'],
+  sac: ['#1F1A17', '#3B2418', '#4A2E1F', '#6B3E26', '#93623A', '#C9954F', '#E8C77A', '#A9472A',
+    '#F3E2A9', '#C4622D', '#7A4A2A', '#D9A35F', '#9AA0A8', '#2C3E6B', '#F48FB1', '#5C8DEB', '#9B6BD6', '#3FB58A', '#E54B4B', '#40C4D8'],
+  goz: ['#2D2A32', '#5B3A24', '#7C6A35', '#3F7D4E', '#3F6FB2', '#8A8F98', '#A0712E', '#2F9C9C', '#7D5BC2', '#1F4E8C', '#5FA35F', '#C2873A'],
   model: [['kisa', 'Kısa'], ['percem', 'Kısa perçemli'], ['yan', 'Yana taralı'], ['kivircik', 'Kıvırcık'], ['uzun', 'Uzun'], ['orgu', 'Örgülü'],
-    ['atkuyrugu', 'At kuyruğu'], ['kakul', 'Kâküllü']],
-  gozluk: [['', 'Yok'], ['yuvarlak', 'Yuvarlak'], ['koseli', 'Köşeli']],
-  yuz: [['', 'Yuvarlak'], ['oval', 'Oval'], ['genis', 'Tombul'], ['sivri', 'Sivri çene']],
-  kas: [['', 'Yok'], ['ince', 'İnce'], ['kalin', 'Kalın'], ['kavisli', 'Kavisli']],
-  gozsekli: [['', 'Yuvarlak'], ['iri', 'İri'], ['badem', 'Badem']],
-  burun: [['', 'Yok'], ['kucuk', 'Küçük'], ['yuvarlak', 'Yuvarlak'], ['uzun', 'Uzun']],
-  agiz: [['', 'Gülümseme'], ['genis', 'Geniş gülüş'], ['disli', 'Dişli gülüş'], ['yamuk', 'Yan gülüş']],
-  kulak: [['', 'Normal'], ['buyuk', 'Büyük']],
+    ['atkuyrugu', 'At kuyruğu'], ['kakul', 'Kâküllü'], ['kazima', 'Çok kısa'], ['dik', 'Dikenli'], ['afro', 'Afro'], ['topuz', 'Topuz'],
+    ['ikitopuz', 'İki topuz'], ['yanorgu', 'Yan örgü'], ['kesik', 'Küt'], ['dalgali', 'Dalgalı uzun'], ['yanatkuyrugu', 'Yan at kuyruğu'],
+    ['yanayrik', 'Yandan ayrık'], ['kahkulluuzun', 'Kâküllü uzun'], ['mohikan', 'Mohikan']],
+  gozluk: [['', 'Yok'], ['yuvarlak', 'Yuvarlak'], ['koseli', 'Köşeli'], ['kalp', 'Kalp'], ['gunes', 'Güneş gözlüğü'], ['kirmizi', 'Kırmızı'],
+    ['mavi', 'Mavi'], ['ince', 'İnce altın'], ['oval', 'Oval'], ['kedi', 'Kedi gözü']],
+  yuz: [['', 'Yuvarlak'], ['oval', 'Oval'], ['genis', 'Tombul'], ['sivri', 'Sivri çene'], ['kare', 'Köşeli'], ['tombul', 'Yanaklı'],
+    ['dar', 'İnce'], ['uzun', 'Uzun'], ['buyuk', 'Büyük'], ['basik', 'Basık'], ['elmas', 'Elmas'], ['cene', 'Geniş çene']],
+  kas: [['', 'Yok'], ['ince', 'İnce'], ['kalin', 'Kalın'], ['kavisli', 'Kavisli'], ['kisa', 'Kısa'], ['duz', 'Düz'], ['yukari', 'Yukarıda'],
+    ['nokta', 'Nokta'], ['gur', 'Gür'], ['uzunkas', 'Uzun'], ['kalinkavis', 'Kalın kavisli'], ['incekavis', 'İnce kavisli'], ['yay', 'Yay'],
+    ['dalga', 'Dalgalı']],
+  gozsekli: [['', 'Yuvarlak'], ['iri', 'İri'], ['badem', 'Badem'], ['kucuk', 'Küçük'], ['boncuk', 'Boncuk'], ['dikey', 'Uzun'],
+    ['yatay', 'Yayvan'], ['kirpik', 'Kirpikli'], ['irikirpik', 'İri kirpikli'], ['ciftparilti', 'Çift parıltı'], ['yildiz', 'Yıldızlı'],
+    ['mutlu', 'Gülen'], ['kirpma', 'Göz kırpan'], ['cekik', 'Çekik'], ['kocaman', 'Kocaman'], ['altkirpik', 'Alt kirpikli'],
+    ['bademkirpik', 'Badem kirpikli'], ['gulen', 'Mutlu'], ['parlak', 'Parlak'], ['pirpir', 'Uzun kirpikli']],
+  burun: [['', 'Yok'], ['kucuk', 'Küçük'], ['yuvarlak', 'Yuvarlak'], ['uzun', 'Uzun'], ['nokta', 'İki nokta'], ['kalkik', 'Kalkık'],
+    ['pembe', 'Pembe'], ['genis', 'Geniş'], ['tavsan', 'Tavşan'], ['kavis', 'Kavisli'], ['u', 'U'], ['ucgen', 'Üçgen'], ['buyuk', 'Büyük'],
+    ['cizgi', 'Çizgi'], ['parlak', 'Parlak'], ['v', 'V'], ['yan', 'Yandan']],
+  agiz: [['', 'Gülümseme'], ['genis', 'Geniş gülüş'], ['disli', 'Dişli gülüş'], ['yamuk', 'Yan gülüş'], ['kucuk', 'Küçük gülüş'],
+    ['kedi', 'Kedi'], ['dil', 'Dil çıkaran'], ['tavsan', 'Tavşan dişli'], ['kocaman', 'Kocaman gülüş'], ['gamze', 'Gamzeli'],
+    ['sirit', 'Sırıtan'], ['bosluk', 'Diş boşluklu'], ['tel', 'Diş telli'], ['dudak', 'Pembe dudak'], ['yarim', 'Yarım ay'],
+    ['kahkaha', 'Kahkaha'], ['tek', 'Tek dişli']],
+  kulak: [['', 'Normal'], ['buyuk', 'Büyük'], ['kucuk', 'Küçük'], ['sivri', 'Sivri'], ['uzun', 'Uzun'], ['kupe', 'Küpeli'],
+    ['halka', 'Halka küpe'], ['kalpkupe', 'Kalp küpe'], ['yildizkupe', 'Yıldız küpe']],
+  toka: [['', 'Yok'], ['fiyonk', 'Fiyonk'], ['yildiz', 'Yıldız'], ['cicek', 'Çiçek'], ['kalp', 'Kalp'], ['kelebek', 'Kelebek']],
 };
+// Kaydedilmiş görünüşten yalnızca hazır listelerdeki değerler alınır (görünüşü 2026-12-17'den beri çocuk da yazıyor):
+// bilinmeyen anahtar ya da değer ("constructor" gibi) yok sayılır, kahraman varsayılanıyla çizilir.
+function heroCleanLook(look) {
+  const lk = {};
+  if (!look || typeof look !== 'object') return lk;
+  for (const [key, list] of Object.entries(HERO_LOOK)) {
+    if (!Object.hasOwn(look, key)) continue;
+    const v = look[key];
+    if (typeof list[0] === 'string') { const n = typeof v === 'string' && /^\d{1,2}$/.test(v) ? +v : v; if (Number.isInteger(n) && n >= 0 && n < list.length) lk[key] = n; }
+    else if (typeof v === 'string' && list.some(([k]) => k === v)) lk[key] = v;
+  }
+  if (look.cil === true) lk.cil = true;
+  else if (look.cil === false) lk.cil = false;
+  return lk;
+}
 const darken = (hex, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+// Yeni kaşlar: [yarı genişlik, kavis, kalınlık, yükseklik]
+const HERO_BROWS = {
+  kisa: [3, 1.2, 2.2, 52.6], duz: [4.4, 0, 2, 52.4], yukari: [4.4, 2.5, 2, 49.6], nokta: [0, 0, 0, 51.6], gur: [5, 2, 3.4, 52.6],
+  uzunkas: [6, 2, 2, 52.8], kalinkavis: [4.8, 3.4, 2.9, 52.8], incekavis: [4.8, 3.4, 1.3, 52.8], yay: [5, 4.6, 1.8, 53.2], dalga: [2.5, 0, 1.8, 52.6],
+};
+// Yeni göz şekilleri: [yatay, dikey yarıçap, bebek, parıltı]. Hepsi açık ve parlak; kirpikler dış köşede.
+const HERO_EYES = {
+  kucuk: [3.2, 4, 1.8, 1.2], boncuk: [2.7, 3, 0, 1], dikey: [3.4, 5.8, 2, 1.4], yatay: [5.2, 4, 2.2, 1.5], kirpik: [4, 5, 2.2, 1.5],
+  irikirpik: [4.8, 5.8, 2.7, 1.8], ciftparilti: [4.2, 5.2, 2.3, 1.6], yildiz: [4.4, 5.4, 2.4, 0], mutlu: [4, 5, 2.2, 1.5], kirpma: [4, 5, 2.2, 1.5],
+  cekik: [5.2, 4.4, 2.1, 1.4], kocaman: [5.6, 6.6, 3.2, 2.2], altkirpik: [4, 5, 2.2, 1.5], bademkirpik: [5.2, 4.6, 2.2, 1.4],
+  gulen: [4.2, 5.2, 2.3, 1.6], parlak: [4.2, 5.2, 2.3, 2.3], pirpir: [4.4, 5.4, 2.4, 1.6],
+};
+function heroEyes(s, kind, eye, skin) {
+  const ink = '#2D2A32';
+  const [rx, ry, pr, gr] = HERO_EYES[kind];
+  [89, 111].forEach((x, i) => {
+    const out = i ? 1 : -1; // dış köşenin yönü
+    // Gülen göz: kapalı, yukarı kıvrık yay; göz kırpan: sol göz yay, sağ göz açık.
+    if (kind === 'mutlu' || (kind === 'kirpma' && i === 0)) {
+      s.push(`<path d="M${x - 4.4} 61.5 Q${x} 55 ${x + 4.4} 61.5" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`);
+      return;
+    }
+    if (kind === 'cekik' || kind === 'bademkirpik') s.push(`<path d="M${x - out * rx} 60.6 Q${x} ${60.3 - ry * 1.9} ${x + out * rx} ${kind === 'cekik' ? 58.4 : 59.7} Q${x} ${60.3 + ry * 1.75} ${x - out * rx} 60.6 Z" fill="${eye}"/>`);
+    else s.push(`<ellipse cx="${x}" cy="60" rx="${rx}" ry="${ry}" fill="${eye}"/>`);
+    if (pr && eye !== HERO_LOOK.goz[0]) s.push(`<circle cx="${x}" cy="60.5" r="${pr}" fill="#1E1B22"/>`);
+    if (gr) s.push(`<circle cx="${x + 1.4}" cy="${60 - ry * 0.36}" r="${gr}" fill="#fff"/>`);
+    if (kind === 'ciftparilti') s.push(`<circle cx="${x - 1.6}" cy="62.4" r=".9" fill="#fff"/>`);
+    if (kind === 'kocaman') s.push(`<circle cx="${x - 1.9}" cy="63" r="1.1" fill="#fff" opacity=".85"/>`);
+    if (kind === 'yildiz') s.push(`<path d="M${x + 1.3} 55.6 L${x + 2} 57.3 L${x + 3.6} 58 L${x + 2} 58.7 L${x + 1.3} 60.4 L${x + 0.6} 58.7 L${x - 1} 58 L${x + 0.6} 57.3 Z" fill="#fff"/>`);
+    // Mutlu göz: alt kapak yukarı kıvrılır (yanaklar güler gibi).
+    if (kind === 'gulen') s.push(`<path d="M${x - rx - 1} ${60 + ry * 0.55} Q${x} ${60 + ry * 0.05} ${x + rx + 1} ${60 + ry * 0.55} L${x + rx + 1} ${60 + ry + 1} L${x - rx - 1} ${60 + ry + 1} Z" fill="${skin}"/>`);
+    const lash = (d) => s.push(`<path d="${d}" stroke="${ink}" stroke-width="1.2" fill="none" stroke-linecap="round"/>`);
+    if (['kirpik', 'irikirpik', 'bademkirpik', 'pirpir'].includes(kind)) {
+      const k = kind === 'pirpir' ? 1.5 : 1;
+      lash(`M${x + out * rx * 0.55} ${60 - ry * 0.85} l${out * 1.8 * k} ${-2.2 * k} M${x + out * rx * 0.9} ${60 - ry * 0.45} l${out * 2.4 * k} ${-1.4 * k}`);
+      if (kind === 'pirpir') lash(`M${x} ${60 - ry} l${out * 0.6} -2.8`);
+    }
+    if (kind === 'altkirpik') lash(`M${x + out * rx * 0.6} ${60 + ry * 0.8} l${out * 1.4} 1.8 M${x + out * rx * 0.95} ${60 + ry * 0.3} l${out * 2} 1`);
+  });
+}
+// Yeni burunlar: (çizgi rengi, dolgu rengi) => SVG
+const HERO_NOSES = {
+  nokta: (n) => `<circle cx="98.3" cy="66.3" r=".95" fill="${n}"/><circle cx="101.7" cy="66.3" r=".95" fill="${n}"/>`,
+  kalkik: (n, f) => `<ellipse cx="100" cy="65.6" rx="2.6" ry="1.9" fill="${f}"/><circle cx="99" cy="66.4" r=".55" fill="${n}"/><circle cx="101" cy="66.4" r=".55" fill="${n}"/>`,
+  pembe: () => `<ellipse cx="100" cy="66" rx="2.6" ry="2" fill="#F4A3A3"/><circle cx="99.1" cy="65.3" r=".7" fill="#fff" opacity=".7"/>`,
+  genis: (n) => `<path d="M96.5 65.5 q3.5 3 7 0" stroke="${n}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+  tavsan: () => `<path d="M100 67.4 c-1.4 -1 -2.6 -2.6 -1.2 -3.2 c.6 -.2 1 .2 1.2 .6 c.2 -.4 .6 -.8 1.2 -.6 c1.4 .6 .2 2.2 -1.2 3.2 Z" fill="#F08A9A"/>`,
+  kavis: (n) => `<path d="M101.5 61.5 q-3.2 3.8 -.6 5.4" stroke="${n}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+  u: (n) => `<path d="M98 64 q2 4 4 0" stroke="${n}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+  ucgen: (n, f) => `<path d="M100 62.8 L97.9 66.5 L102.1 66.5 Z" fill="${f}" stroke="${f}" stroke-width="1.2" stroke-linejoin="round"/>`,
+  buyuk: (n, f) => `<ellipse cx="100" cy="66" rx="3.6" ry="2.8" fill="${f}"/><circle cx="98.8" cy="65.1" r=".9" fill="#fff" opacity=".6"/>`,
+  cizgi: (n) => `<path d="M100 62.6 L100 66.2" stroke="${n}" stroke-width="1.5" stroke-linecap="round"/>`,
+  parlak: (n, f) => `<ellipse cx="100" cy="66" rx="2.4" ry="1.9" fill="${f}"/><circle cx="99.3" cy="65.3" r="1" fill="#fff" opacity=".85"/>`,
+  v: (n) => `<path d="M98.4 65 L100 66.6 L101.6 65" stroke="${n}" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  yan: (n) => `<path d="M101 61.5 L99 66.2 L101.6 66.4" stroke="${n}" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+};
+// Yeni gülüşler (aç ya da çok aç kahramanda yine aç yüzü çizilir).
+const HERO_MOUTHS = ['kucuk', 'kedi', 'dil', 'tavsan', 'kocaman', 'gamze', 'sirit', 'bosluk', 'tel', 'dudak', 'yarim', 'kahkaha', 'tek'];
+function heroMouth(s, kind, cx, sm, dip, lip, dimple) {
+  const smile = (w = 2.6, c = lip) => `<path d="M${cx - sm} 71 Q${cx} ${dip} ${cx + sm} 71" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+  const open = (w, deep, y = 70) => `<path d="M${cx - w} ${y} Q${cx} ${dip + deep} ${cx + w} ${y} Z" fill="${lip}"/>`;
+  const tongue = (w, deep, y = 70) => `<ellipse cx="${cx}" cy="${(y + dip + deep) / 2 + 1.4}" rx="${w * 0.42}" ry="2" fill="#F08A8A"/>`;
+  if (kind === 'kucuk') s.push(`<path d="M${cx - 4.5} 71.4 Q${cx} ${dip - 2.5} ${cx + 4.5} 71.4" stroke="${lip}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`);
+  else if (kind === 'kedi') s.push(`<path d="M${cx - 6.5} 71 q3.25 ${(dip - 71) * 0.6} 6.5 0 q3.25 ${(dip - 71) * 0.6} 6.5 0" stroke="${lip}" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`);
+  else if (kind === 'dil') s.push(`<ellipse cx="${cx + 1.5}" cy="${(71 + dip) / 2 + 2.6}" rx="3.1" ry="3.4" fill="#F08A8A"/><path d="M${cx + 1.5} ${(71 + dip) / 2 + 1} v2.6" stroke="#D96B6B" stroke-width=".9" stroke-linecap="round"/>` + smile());
+  else if (kind === 'tavsan') s.push(open(sm + 0.5, 5) + `<rect x="${cx - 2.7}" y="70.2" width="2.5" height="3.6" rx=".7" fill="#fff"/><rect x="${cx + 0.2}" y="70.2" width="2.5" height="3.6" rx=".7" fill="#fff"/>`);
+  else if (kind === 'kocaman' || kind === 'kahkaha') {
+    const w = sm + 3;
+    s.push(open(w, 10, 69.5) + tongue(w, 10, 69.5));
+    if (kind === 'kocaman') s.push(`<path d="M${cx - w + 2} 70 L${cx + w - 2} 70 Q${cx} 74.6 ${cx - w + 2} 70 Z" fill="#fff"/>`);
+  } else if (kind === 'gamze') {
+    s.push(smile());
+    for (const d of [-1, 1]) s.push(`<path d="M${cx + d * (sm + 3)} 69.6 q${d * 0.9} 1.6 0 3.2" stroke="${dimple}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`);
+  } else if (kind === 'sirit' || kind === 'tel') {
+    const w = sm + 1, mid = 70.4 + (dip + 3.5 - 70.4) * 0.28;
+    s.push(`<path d="M${cx - w} 70.4 Q${cx} ${dip + 3.5} ${cx + w} 70.4 Z" fill="#fff" stroke="${lip}" stroke-width="1.8" stroke-linejoin="round"/>`);
+    s.push(`<path d="M${cx - w + 1.5} ${mid} Q${cx} ${mid + 1.6} ${cx + w - 1.5} ${mid}" stroke="${kind === 'tel' ? '#9AA4B2' : '#D9D2CC'}" stroke-width="${kind === 'tel' ? 1.2 : 1}" fill="none"/>`);
+    if (kind === 'tel') for (const k of [-0.5, 0, 0.5]) s.push(`<rect x="${cx + k * w - 0.9}" y="${mid - 0.4}" width="1.8" height="1.8" rx=".3" fill="#B8C0CC"/>`);
+  } else if (kind === 'bosluk' || kind === 'tek') {
+    const w = sm + 1.5;
+    s.push(open(w, 6) + tongue(w, 6));
+    if (kind === 'bosluk') s.push(`<path d="M${cx - w + 1.4} 70.6 L${cx - 1.3} 70.6 L${cx - 1.3} 73 Q${cx - w / 2} 73.4 ${cx - w + 1.4} 70.6 Z M${cx + w - 1.4} 70.6 L${cx + 1.3} 70.6 L${cx + 1.3} 73 Q${cx + w / 2} 73.4 ${cx + w - 1.4} 70.6 Z" fill="#fff"/>`);
+    else s.push(`<rect x="${cx - 3.2}" y="70.3" width="2.8" height="3.4" rx=".7" fill="#fff"/>`);
+  } else if (kind === 'dudak') s.push(smile(4.4, '#E57B90') + smile(1.2));
+  else if (kind === 'yarim') s.push(`<path d="M${cx - 5.5} 70.6 Q${cx} ${dip + 3} ${cx + 5.5} 70.6 Z" fill="${lip}"/><ellipse cx="${cx}" cy="${(70.6 + dip + 3) / 2 + 1}" rx="2.4" ry="1.4" fill="#F08A8A"/>`);
+}
+// Yeni gözlükler: [çerçeve rengi, cam biçimi]
+const HERO_GLASSES = { kalp: ['#E84D8A', 'kalp'], gunes: ['#2D2A32', 'gunes'], kirmizi: ['#E63946', 'yuvarlak'], mavi: ['#2F80ED', 'koseli'],
+  ince: ['#C9A227', 'ince'], oval: ['#2D2A32', 'oval'], kedi: ['#7B4DD8', 'kedi'] };
+function heroGlasses(kind) {
+  const [fc, shape] = HERO_GLASSES[kind], sw = shape === 'ince' ? 1.3 : 2, glass = 'fill="rgba(255,255,255,.18)"';
+  const lens = (x, out) => {
+    if (shape === 'yuvarlak') return `<circle cx="${x}" cy="60" r="7.5" ${glass} stroke="${fc}" stroke-width="${sw}"/>`;
+    if (shape === 'ince') return `<circle cx="${x}" cy="60" r="7.2" ${glass} stroke="${fc}" stroke-width="${sw}"/>`;
+    if (shape === 'koseli') return `<rect x="${x - 8}" y="53.5" width="16" height="13" rx="3.5" ${glass} stroke="${fc}" stroke-width="${sw}"/>`;
+    if (shape === 'oval') return `<ellipse cx="${x}" cy="60" rx="8.6" ry="6.6" ${glass} stroke="${fc}" stroke-width="${sw}"/>`;
+    if (shape === 'kalp') return `<path d="M${x} 67 C${x - 11} 60 ${x - 8.5} 51.5 ${x - 4} 53 C${x - 2} 53.6 ${x - 0.6} 54.8 ${x} 56 C${x + 0.6} 54.8 ${x + 2} 53.6 ${x + 4} 53 C${x + 8.5} 51.5 ${x + 11} 60 ${x} 67 Z" fill="rgba(255,182,213,.35)" stroke="${fc}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+    if (shape === 'gunes') return `<rect x="${x - 8.4}" y="53.4" width="16.8" height="12.4" rx="5" fill="#2D2A32" opacity=".9" stroke="${fc}" stroke-width="${sw}"/><path d="M${x - 4.5} 57 l3 -1.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".7"/>`;
+    return `<ellipse cx="${x}" cy="60" rx="8" ry="6.6" ${glass} stroke="${fc}" stroke-width="${sw}"/><path d="M${x + out * 6.2} 54.6 L${x + out * 10.4} 51.4 L${x + out * 8.2} 57.2 Z" fill="${fc}"/>`;
+  };
+  return lens(89, -1) + lens(111, 1) + `<path d="M96.5 59 Q100 56.5 103.5 59" stroke="${fc}" stroke-width="${sw}" fill="none"/>`
+    + `<path d="M81.5 59 L71 57.5 M118.5 59 L129 57.5" stroke="${fc}" stroke-width="${sw}"/>`;
+}
 // Kahramanın çizimi (SVG metni; içindekiler sabit, kullanıcı metni yok). Hep pazılarını gösterir; seviye 0'da kolları
 // ince, 10'da kocaman. Kıyafet: 0–1 düz tişört, 2–3 renkli yıldızlı tişört, 4–5 çizgili spor kıyafet ve şapka (uzun
 // saçta saç bandı), 6–7 10 numaralı forma ve bileklik, 8–9 pelerinli kahraman, 10 altın madalya ve taç.
@@ -4288,7 +4426,7 @@ function heroSvg(gender, level, look, mood, army) {
   const tired = mood?.key === 'cokac', hungry = tired || mood?.key === 'ac', happy = mood?.key === 'mutlu';
   const unit01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
   const thin = unit01(mood?.thin), belly = unit01(mood?.belly), pump = unit01(mood?.pump);
-  const lk = look && typeof look === 'object' ? look : {};
+  const lk = heroCleanLook(look);
   const skin = HERO_LOOK.ten[lk.ten] || '#F5CBA7', shade = darken(skin, 0.88);
   const hair = HERO_LOOK.sac[lk.sac] || (gender === 'kiz' ? '#6B3E26' : '#4A2E1F');
   const style = HERO_LOOK.model.some(([k]) => k === lk.model) ? lk.model : gender === 'kiz' ? 'orgu' : gender === 'erkek' ? 'kisa' : 'kivircik';
@@ -4383,20 +4521,48 @@ function heroSvg(gender, level, look, mood, army) {
     uzun: `<path d="M70 46 C62 66 62 90 68 104 Q100 112 132 104 C138 90 138 66 130 46 Z" fill="${hair}"/>`,
     atkuyrugu: `<path d="M118 32 C146 30 154 64 142 96 C137 80 133 62 121 48 Z" fill="${hair}"/>`,
     kakul: `<path d="M69 46 C63 66 65 84 72 90 L128 90 C135 84 137 66 131 46 Z" fill="${hair}"/>`,
+    afro: [[100, 46, 36], [70, 40, 15], [130, 40, 15], [74, 68, 14], [126, 68, 14], [86, 22, 15], [114, 22, 15]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${hair}"/>`).join(''),
+    topuz: `<circle cx="100" cy="17" r="11" fill="${hair}"/>`,
+    ikitopuz: `<circle cx="73" cy="27" r="10" fill="${hair}"/><circle cx="127" cy="27" r="10" fill="${hair}"/>`,
+    yanorgu: `<path d="M69 46 C63 66 65 80 70 86 L130 86 C135 80 137 66 131 46 Z" fill="${hair}"/>`,
+    kesik: `<path d="M69 46 C63 66 65 84 72 90 L128 90 C135 84 137 66 131 46 Z" fill="${hair}"/>`,
+    dalgali: `<path d="M70 46 C60 62 68 76 61 90 C67 99 63 106 72 110 Q100 116 128 110 C137 106 133 99 139 90 C132 76 140 62 130 46 Z" fill="${hair}"/>`,
+    yanatkuyrugu: `<path d="M125 50 C151 54 154 86 139 106 C139 89 135 72 123 61 Z" fill="${hair}"/>`,
+    kahkulluuzun: `<path d="M70 46 C62 66 62 90 68 104 Q100 112 132 104 C138 90 138 66 130 46 Z" fill="${hair}"/>`,
   }[style];
   if (back) s.push(back);
   s.push(`<rect x="94" y="80" width="12" height="18" rx="5" fill="${shade}"/>`);
   // Kulaklar ve yüz şekli: yuvarlak, oval (biraz uzun), tombul (biraz geniş), sivri çene (yumuşak kalp)
-  const side = lk.yuz === 'oval' ? 28 : lk.yuz === 'genis' ? 31.5 : 30;
-  const bigEar = lk.kulak === 'buyuk', earX = side + (bigEar ? 1.5 : 0);
+  const side = { oval: 28, genis: 31.5, kare: 29.5, dar: 26.5, uzun: 27, buyuk: 32, basik: 32 }[lk.yuz] ?? 30;
+  const ek = lk.kulak, bigEar = ek === 'buyuk', earX = side + (bigEar ? 1.5 : ek === 'kucuk' ? -0.5 : 0);
   for (const d of [-1, 1]) {
-    s.push(`<circle cx="${cx + d * earX}" cy="61" r="${bigEar ? 8.5 : 6.5}" fill="${skin}"/>`);
+    // Sivri kulak: yukarı ve dışa uzanan yumuşak uç; uzun kulak: aşağı sarkan memeli.
+    if (ek === 'sivri') s.push(`<path d="M${cx + d * (side - 3)} 54 Q${cx + d * (side + 13)} 43 ${cx + d * (side + 8)} 63 Q${cx + d * (side + 5)} 70 ${cx + d * (side - 2)} 67 Z" fill="${skin}"/>`
+      + `<path d="M${cx + d * (side + 2)} 56 q${d * 5} -3 ${d * 4} 6" stroke="${shade}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`);
+    else if (ek === 'uzun') s.push(`<ellipse cx="${cx + d * earX}" cy="63" rx="6" ry="8.5" fill="${skin}"/>`);
+    else s.push(`<circle cx="${cx + d * earX}" cy="61" r="${bigEar ? 8.5 : ek === 'kucuk' ? 5 : 6.5}" fill="${skin}"/>`);
     if (bigEar) s.push(`<path d="M${cx + d * (earX + 2.5)} 57 q${d * 2.6} 4 0 8.5" stroke="${shade}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`);
   }
   if (lk.yuz === 'sivri') s.push(`<path d="M70 56 C70 36 84 28 100 28 C116 28 130 36 130 56 C130 73 116 89 100 89 C84 89 70 73 70 56 Z" fill="${skin}"/>`);
   else if (lk.yuz === 'oval') s.push(`<ellipse cx="100" cy="59" rx="28" ry="31.5" fill="${skin}"/>`);
   else if (lk.yuz === 'genis') s.push(`<ellipse cx="100" cy="58.5" rx="31.5" ry="29" fill="${skin}"/>`);
+  else if (lk.yuz === 'kare') s.push(`<rect x="70.5" y="28.5" width="59" height="60" rx="22" fill="${skin}"/>`);
+  else if (lk.yuz === 'tombul') s.push(`<circle cx="100" cy="58" r="30" fill="${skin}"/><circle cx="78.5" cy="71.5" r="10" fill="${skin}"/><circle cx="121.5" cy="71.5" r="10" fill="${skin}"/>`);
+  else if (lk.yuz === 'dar') s.push(`<ellipse cx="100" cy="58.5" rx="26.5" ry="30.5" fill="${skin}"/>`);
+  else if (lk.yuz === 'uzun') s.push(`<ellipse cx="100" cy="60" rx="27" ry="33" fill="${skin}"/>`);
+  else if (lk.yuz === 'buyuk') s.push(`<circle cx="100" cy="58" r="32" fill="${skin}"/>`);
+  else if (lk.yuz === 'basik') s.push(`<ellipse cx="100" cy="59.5" rx="32" ry="28" fill="${skin}"/>`);
+  else if (lk.yuz === 'elmas') s.push(`<path d="M100 28 C115 28 125 36 130 52 C133 64 118 89 100 89 C82 89 67 64 70 52 C75 36 85 28 100 28 Z" fill="${skin}"/>`);
+  else if (lk.yuz === 'cene') s.push(`<path d="M70 56 C70 36 84 28 100 28 C116 28 130 36 130 56 C130 74 124 88 100 88 C76 88 70 74 70 56 Z" fill="${skin}"/>`);
   else s.push(`<circle cx="100" cy="58" r="30" fill="${skin}"/>`);
+  // Küpeler: kulak memesinde, yüzün üstünde görünsün diye yüzden sonra.
+  if (['kupe', 'halka', 'kalpkupe', 'yildizkupe'].includes(ek)) for (const d of [-1, 1]) {
+    const ex = cx + d * (earX + 0.5), ey = 67.5;
+    if (ek === 'kupe') s.push(`<circle cx="${ex}" cy="${ey}" r="1.9" fill="#F4C430" stroke="#C99A1C" stroke-width=".6"/>`);
+    else if (ek === 'halka') s.push(`<circle cx="${ex}" cy="${ey + 2.6}" r="3" fill="none" stroke="#F4C430" stroke-width="1.4"/>`);
+    else if (ek === 'kalpkupe') s.push(`<path d="M${ex} ${ey + 4.6} c-3.4 -2 -3 -5.4 -1 -5.2 c.5 0 .8 .4 1 .8 c.2 -.4 .5 -.8 1 -.8 c2 -.2 2.4 3.2 -1 5.2 Z" fill="#E84D8A"/>`);
+    else s.push(`<text x="${ex}" y="${ey + 4.6}" text-anchor="middle" font-size="7" fill="#F4C430" stroke="#C99A1C" stroke-width=".4">★</text>`);
+  }
   // Saçın ön kısmı
   if (style === 'orgu' || style === 'uzun') {
     s.push(`<path d="M67 62 C61 27 86 17 102 19 C121 20 140 31 133 62 C128 45 117 39 103 39 C89 39 75 45 67 62 Z" fill="${hair}"/>`);
@@ -4416,9 +4582,50 @@ function heroSvg(gender, level, look, mood, army) {
     // Kısa saç, yana taranmış perçem: alnın bir yanı açık, öbür yanını sivri bir tutam örter.
     s.push(`<path d="M67 63 C61 29 86 18 101 19 C120 20 138 30 133 59 C131 50 125 42 116 40 C100 40 86 46 75 58 C73 60 70 61 67 63 Z" fill="${hair}"/>`);
     s.push(`<path d="M113 25 C101 29 91 37 85 47" stroke="${darken(hair, 0.78)}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>`);
+  } else if (style === 'kazima') {
+    s.push(`<path d="M70 52 C68 32 86 24 100 24 C114 24 132 32 130 52 C124 42 114 38 100 38 C86 38 76 42 70 52 Z" fill="${hair}"/>`);
+  } else if (style === 'dik') {
+    // Dikenli saç: uçları yuvarlatılmış sivri tutamlar.
+    s.push(`<path d="M69 56 C66 40 72 32 76 30 L74 20 L84 27 L88 15 L96 25 L102 13 L108 25 L116 15 L118 27 L128 20 L126 31 C131 36 133 44 131 56 C126 45 116 40 104 41 C92 41 77 46 69 56 Z" fill="${hair}" stroke="${hair}" stroke-width="2.5" stroke-linejoin="round"/>`);
+  } else if (style === 'afro') {
+    s.push(`<path d="M68 58 C64 36 84 28 100 30 C116 28 136 36 132 58 C126 46 114 42 100 42 C86 42 74 46 68 58 Z" fill="${hair}"/>`);
+    for (const [x, y, r] of [[72, 40, 8], [82, 31, 9], [100, 27, 10], [118, 31, 9], [128, 40, 8]]) s.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${hair}"/>`);
+  } else if (style === 'topuz' || style === 'ikitopuz') {
+    s.push(`<path d="M68 58 C64 30 86 21 102 22 C120 23 138 32 132 58 C126 44 116 39 102 39 C88 39 75 44 68 58 Z" fill="${hair}"/>`);
+    if (style === 'topuz') s.push(`<ellipse cx="100" cy="24" rx="6.5" ry="2.4" fill="#FF6FA8"/>`);
+    else for (const x of [80, 120]) s.push(`<circle cx="${x}" cy="31" r="2.6" fill="#FF6FA8"/>`);
+  } else if (style === 'yanorgu' || style === 'dalgali') {
+    s.push(`<path d="M67 62 C61 27 86 17 102 19 C121 20 140 31 133 62 C128 45 117 39 103 39 C89 39 75 45 67 62 Z" fill="${hair}"/>`);
+    if (style === 'yanorgu') {
+      // Tek örgü sağ omzun önüne iner; ucunda pembe toka.
+      for (const [x, y, r] of [[127, 74, 5.2], [129, 82, 5], [130.5, 90, 4.8], [131.5, 98, 4.4]]) s.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${hair}" stroke="${darken(hair, 0.8)}" stroke-width=".8"/>`);
+      s.push(`<circle cx="132" cy="103.5" r="2.6" fill="#FF6FA8"/><path d="M129.5 105 q2.5 5 5 0" fill="${hair}"/>`);
+    }
+  } else if (style === 'kesik') {
+    s.push(`<path d="M69 62 C63 30 84 19 100 19 C117 19 137 30 131 62 C128 48 120 40 106 39 C96 40 86 42 78 48 C74 52 71 57 69 62 Z" fill="${hair}"/>`);
+  } else if (style === 'yanatkuyrugu') {
+    s.push(`<path d="M68 58 C64 30 86 20 102 21 C120 22 138 32 132 58 C126 44 116 38 102 38 C88 38 76 44 68 58 Z" fill="${hair}"/>`);
+    s.push(`<circle cx="129" cy="52" r="3.6" fill="#FF6FA8"/>`);
+  } else if (style === 'yanayrik') {
+    s.push(`<path d="M68 58 C64 30 86 20 104 22 C122 24 136 34 131 58 C126 45 116 40 104 41 C92 41 77 46 68 58 Z" fill="${hair}"/>`);
+    s.push(`<path d="M112 24 Q108 32 108 40" stroke="${darken(hair, 0.72)}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`);
+  } else if (style === 'kahkulluuzun') {
+    s.push(`<path d="M69 62 C63 30 84 19 100 19 C117 19 137 30 131 62 C130 52 129 47 127 46 L73 46 C71 47 70 52 69 62 Z" fill="${hair}"/>`);
+  } else if (style === 'mohikan') {
+    s.push(`<path d="M70 54 C68 36 84 26 100 26 C116 26 132 36 130 54 C124 44 114 40 100 40 C86 40 76 44 70 54 Z" fill="${hair}" opacity=".45"/>`);
+    s.push(`<path d="M91 40 C87 24 93 12 100 9 C107 12 113 24 109 40 Z" fill="${hair}"/>`);
   } else {
     for (const [x, y, r] of [[73, 47, 9], [80, 36, 10], [92, 29, 11], [106, 28, 11], [119, 34, 10], [127, 46, 9]]) s.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${hair}"/>`);
   }
+  const TX = 123, TY = 45;
+  if (lk.toka === 'fiyonk') s.push(`<path d="M${TX} ${TY} l-7 -4.5 v9 Z M${TX} ${TY} l7 -4.5 v9 Z" fill="#FF6FA8"/><circle cx="${TX}" cy="${TY}" r="2.2" fill="#E84D8A"/>`);
+  else if (lk.toka === 'yildiz') s.push(`<text x="${TX}" y="${TY + 4.5}" text-anchor="middle" font-size="13" fill="#FFC531" stroke="#E0A100" stroke-width=".6">★</text>`);
+  else if (lk.toka === 'cicek') {
+    for (let i = 0; i < 5; i++) { const a = (i * 2 * Math.PI) / 5; s.push(`<circle cx="${(TX + 3.3 * Math.sin(a)).toFixed(2)}" cy="${(TY - 3.3 * Math.cos(a)).toFixed(2)}" r="2.7" fill="#FF9EC4"/>`); }
+    s.push(`<circle cx="${TX}" cy="${TY}" r="2" fill="#FFC531"/>`);
+  } else if (lk.toka === 'kalp') s.push(`<path d="M${TX} ${TY + 4.5} c-6 -3.6 -5 -9.4 -1.6 -9 c.8 .1 1.4 .7 1.6 1.4 c.2 -.7 .8 -1.3 1.6 -1.4 c3.4 -.4 4.4 5.4 -1.6 9 Z" fill="#E84D8A"/>`);
+  else if (lk.toka === 'kelebek') s.push(`<ellipse cx="${TX - 3.6}" cy="${TY - 1.8}" rx="3.6" ry="2.6" transform="rotate(-25 ${TX - 3.6} ${TY - 1.8})" fill="#7FB8FF"/><ellipse cx="${TX + 3.6}" cy="${TY - 1.8}" rx="3.6" ry="2.6" transform="rotate(25 ${TX + 3.6} ${TY - 1.8})" fill="#7FB8FF"/>`
+    + `<ellipse cx="${TX - 2.6}" cy="${TY + 2.2}" rx="2.4" ry="1.8" fill="#B79CFF"/><ellipse cx="${TX + 2.6}" cy="${TY + 2.2}" rx="2.4" ry="1.8" fill="#B79CFF"/><rect x="${TX - 0.7}" y="${TY - 3.5}" width="1.4" height="7.5" rx=".7" fill="#3B3355"/>`);
   // Yüz: kaşlar, gözler (renkli gözde bebek; iri ya da badem), parıltı, yanaklar, çiller, burun, gülüş (güçlendikçe
   // genişler), gözlük
   if (hungry) {
@@ -4428,10 +4635,20 @@ function heroSvg(gender, level, look, mood, army) {
   } else if (['ince', 'kalin', 'kavisli'].includes(lk.kas)) {
     const bw = lk.kas === 'kalin' ? 2.7 : lk.kas === 'ince' ? 1.5 : 2, lift = lk.kas === 'kavisli' ? 3.2 : 1.5;
     for (const x of [89, 111]) s.push(`<path d="M${x - 4.6} 52.8 Q${x} ${52.8 - lift} ${x + 4.6} 52.8" stroke="${darken(hair, 0.8)}" stroke-width="${bw}" fill="none" stroke-linecap="round"/>`);
+  } else if (HERO_BROWS[lk.kas]) {
+    const [w, lift, bw, y0] = HERO_BROWS[lk.kas], bc = darken(hair, 0.8);
+    for (const x of [89, 111]) {
+      if (lk.kas === 'nokta') s.push(`<ellipse cx="${x}" cy="${y0}" rx="2.4" ry="1.7" fill="${bc}"/>`);
+      else if (lk.kas === 'dalga') s.push(`<path d="M${x - w} ${y0} q${w / 2} -2.2 ${w} 0 t${w} 0" stroke="${bc}" stroke-width="${bw}" fill="none" stroke-linecap="round"/>`);
+      else s.push(`<path d="M${x - w} ${y0} Q${x} ${y0 - lift} ${x + w} ${y0}" stroke="${bc}" stroke-width="${bw}" fill="none" stroke-linecap="round"/>`);
+    }
   }
   const eye = HERO_LOOK.goz[lk.goz] || HERO_LOOK.goz[0];
   const es = { iri: [4.8, 5.8, 2.7, 1.8], badem: [5.2, 4.6, 2.2, 1.4] }[lk.gozsekli] || [4, 5, 2.2, 1.5];
-  for (const x of [89, 111]) {
+  // Yeni göz şekilleri (HERO_EYES); gülen ve göz kırpan gözler aç kahramanda açık, yuvarlak kalır.
+  const eyeNew = HERO_EYES[lk.gozsekli] && !(hungry && ['mutlu', 'kirpma', 'gulen'].includes(lk.gozsekli)) ? lk.gozsekli : null;
+  if (eyeNew) heroEyes(s, eyeNew, eye, skin);
+  else for (const x of [89, 111]) {
     // Badem göz: köşeleri hafif sivri, yine açık ve parlak.
     if (lk.gozsekli === 'badem') s.push(`<path d="M${x - es[0]} 60.3 Q${x - 1} ${60.3 - es[1] * 1.9} ${x + es[0]} 59.7 Q${x + 1} ${60.3 + es[1] * 1.75} ${x - es[0]} 60.3 Z" fill="${eye}"/>`);
     else s.push(`<ellipse cx="${x}" cy="60" rx="${es[0]}" ry="${es[1]}" fill="${eye}"/>`);
@@ -4445,6 +4662,7 @@ function heroSvg(gender, level, look, mood, army) {
   if (lk.burun === 'kucuk') s.push(`<path d="M98.2 66 q1.8 1.7 3.6 0" stroke="${nose}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`);
   else if (lk.burun === 'yuvarlak') s.push(`<ellipse cx="100" cy="66" rx="2.7" ry="2.1" fill="${darken(skin, 0.9)}"/><circle cx="99.1" cy="65.3" r=".7" fill="#fff" opacity=".6"/>`);
   else if (lk.burun === 'uzun') s.push(`<path d="M100.8 60.8 q-.6 4.4 -2.4 5.6 q1.6 1.2 3.6 .2" stroke="${nose}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`);
+  else if (HERO_NOSES[lk.burun]) s.push(HERO_NOSES[lk.burun](nose, darken(skin, 0.9)));
   const sm = 7 + L * 0.35 + (happy ? 1.5 : 0), dip = 77 + L * 0.3 + (happy ? 1 : 0), lip = '#9A4A3C';
   // Aç: düşünceli, dalgalı ağız; çok aç: küçük, yuvarlak "o". Tokken gülüş biraz büyür.
   if (tired) s.push(`<ellipse cx="${cx}" cy="73.6" rx="3" ry="3.6" fill="${lip}"/>`);
@@ -4459,15 +4677,17 @@ function heroSvg(gender, level, look, mood, army) {
     s.push(`<path d="M${cx - sm - 3} 70 Q${cx} ${dip + 2} ${cx + sm + 3} 70" stroke="${lip}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`);
   } else if (lk.agiz === 'yamuk') {
     s.push(`<path d="M${cx - sm} 71.8 Q${cx + 1} ${dip - 0.5} ${cx + sm} 69.2" stroke="${lip}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`);
+  } else if (HERO_MOUTHS.includes(lk.agiz)) {
+    heroMouth(s, lk.agiz, cx, sm, dip, lip, darken(skin, 0.8));
   } else s.push(`<path d="M${cx - sm} 71 Q${cx} ${dip} ${cx + sm} 71" stroke="${lip}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`);
   if (lk.gozluk === 'yuvarlak' || lk.gozluk === 'koseli') {
     const lens = (x) => (lk.gozluk === 'yuvarlak' ? `<circle cx="${x}" cy="60" r="7.5"` : `<rect x="${x - 8}" y="53.5" width="16" height="13" rx="3.5"`)
       + ' fill="rgba(255,255,255,.18)" stroke="#2D2A32" stroke-width="2"/>';
     s.push(lens(89) + lens(111) + '<path d="M96.5 59 Q100 56.5 103.5 59" stroke="#2D2A32" stroke-width="2" fill="none"/>'
       + '<path d="M81.5 59 L71 57.5 M118.5 59 L129 57.5" stroke="#2D2A32" stroke-width="2"/>');
-  }
+  } else if (HERO_GLASSES[lk.gozluk]) s.push(heroGlasses(lk.gozluk));
   // Şapka ya da saç bandı, madalya, taç
-  const longHair = ['orgu', 'uzun', 'atkuyrugu', 'kakul'].includes(style);
+  const longHair = ['orgu', 'uzun', 'atkuyrugu', 'kakul', 'afro', 'topuz', 'ikitopuz', 'yanorgu', 'kesik', 'dalgali', 'yanatkuyrugu', 'kahkulluuzun'].includes(style);
   if (o.hat && longHair) s.push(`<path d="M72 44 Q100 26 128 44" stroke="#2EC4B6" stroke-width="6" fill="none" stroke-linecap="round"/>`);
   else if (o.hat) s.push(`<path d="M70 46 C70 22 130 22 130 46 Z" fill="#2EC4B6"/><path d="M98 43 L142 46 Q140 51 98 49 Z" fill="#23A393"/>`);
   // Madalya: ortada; numara göğüsteyken solda, askerken sağda künyenin üstünde, küçük.
@@ -5287,7 +5507,7 @@ function planSection(p) {
     const wordsRow = switchRow('Kelime kartları (İngilizce sekmesi)', wordsPerDay(p) > 0, wordsPerDay(p), 50, 10,
       'Aile isterse açar; kapalıyken sekme görünmez. Okuldaki İngilizce dersinden ayrı: İngilizce kelimeler, kolaydan zora. '
         + `Açıkken günde kaç kart gelsin? Bugün ${new Set(wordRows.map((r) => r.word)).size} kart çözdü. ${wordsLine}`
-        + 'Kelime kahramanının görünüşü (kız ya da erkek, saç, fotoğraftan benzetme) Aile bölümünde.', '2px');
+        + 'Kelime kahramanının görünüşü (kız ya da erkek, saç, yüz, gözler) Aile bölümünde; çocuk da kendisi tasarlayabilir.', '2px');
     if (isUsCurriculum(p)) wordsRow.hidden = true; // ABD'de İngilizce kelime kartları yok
     const typingRow = switchRow('Klavye dersleri (Klavye sekmesi)', typingPerDay(p) > 0, typingPerDay(p), 10, 2,
       'Aile isterse açar, her sınıfta. On parmak klavye: ekranda klavye ve eller, hangi parmağın hangi tuşa basacağı yanar. '
@@ -5433,95 +5653,106 @@ async function familyCall(body) {
   return data;
 }
 
-/* Kelime kahramanının görünüşü (veli, Aile bölümü; velinin isteği): kız ya da erkek, ten, saç rengi ve modeli, göz,
-   gözlük, çil; önizleme hemen değişir. Vesikalık fotoğraf yüklenirse saatlik iş kahramanı ona benzetir, yine çizgi
-   karakter kalır; veli sonra buradan değiştirebilir. Fotoğraf ayrı, gizli bir kovada (kahraman) durur; yalnızca
-   çocuğun velileri görür, benzetildikten sonra silebilir. */
+/* Kahramanı tasarlama (velinin isteği, 2026-12-17: "fotoğraf istemeyelim; 20'şer çeşit yüz, göz, burun, kulak, saç olsun,
+   çocuk onlardan seçerek kendisi yapsın"). Çocuktan ya da veliden fotoğraf alınmaz. Her seçenek küçük bir kahraman yüzüyle
+   gösterilir, okuması olmayan küçükler de seçebilir. Çocuk kendi kahramanını (Kahramanın → Kahramanını tasarla), veli Aile
+   bölümünden çocuğunun kahramanını tasarlar. Bütün parçalar hazır ve sevimli (HERO_LOOK); kahraman hep sevimli kalır. */
+const HERO_PARTS = [
+  ['model', 'Saç', '💇'], ['sac', 'Saç rengi', '🎨', true], ['ten', 'Ten', '✋', true], ['yuz', 'Yüz', '🙂'],
+  ['gozsekli', 'Göz', '👀'], ['goz', 'Göz rengi', '🎨', true], ['kas', 'Kaş', '🤨'], ['burun', 'Burun', '👃'],
+  ['agiz', 'Ağız', '😄'], ['kulak', 'Kulak', '👂'], ['gozluk', 'Gözlük', '👓'], ['toka', 'Toka', '🎀'],
+];
+const heroRandomLook = () => {
+  const any = (list) => list[Math.floor(Math.random() * list.length)];
+  const look = { cil: Math.random() < 0.25 };
+  for (const [key, , , color] of HERO_PARTS) look[key] = color ? Math.floor(Math.random() * HERO_LOOK[key].length) : any(HERO_LOOK[key])[0];
+  if (Math.random() < 0.6) look.gozluk = '';
+  if (Math.random() < 0.5) look.toka = '';
+  return look;
+};
+// gender: velinin seçimi (yalnızca saç seçilmemişse varsayılan saçı belirler); onSave(look): kaydeder, hata atarsa yeniden denenir.
+function heroDesigner(gender, start, level, onSave) {
+  let look = { ...(start || {}) }, part = 'model';
+  // Şapkalı seviyelerde (4–5) saç görünmesin diye tasarımda bir alt seviye gösterilir.
+  const showLevel = level === 4 || level === 5 ? 3 : level;
+  const preview = h('div', { class: 'hero-preview' }), tabs = h('div', { class: 'hero-parts' }), grid = h('div', { class: 'hero-options' });
+  const face = (lk) => heroSvg(gender || null, 1, lk).replace(/viewBox="[^"]*"/, 'viewBox="61 8 78 82"');
+  const draw = () => { preview.innerHTML = heroSvg(gender || null, showLevel, look); };
+  const paintTabs = () => fill(tabs,
+    HERO_PARTS.map(([key, label, icon]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(key === part),
+      onclick: () => { part = key; paintTabs(); paintGrid(); } }, `${icon} ${label}`)),
+    h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!look.cil), onclick: () => { look.cil = !look.cil; draw(); paintTabs(); if (!HERO_PARTS.find(([k, , , c]) => k === part)[3]) paintGrid(); } }, '✨ Çil'));
+  const paintGrid = () => {
+    const [key, label, , color] = HERO_PARTS.find(([k]) => k === part);
+    const options = color ? HERO_LOOK[key].map((c, i) => [i, `${label} ${i + 1}`, c]) : HERO_LOOK[key];
+    grid.classList.toggle('colors', !!color);
+    fill(grid, options.map(([value, text, c]) => {
+      const pressed = String(look[key] === value || (!color && !look[key] && value === '' && key !== 'model'));
+      const pick = () => { look[key] = value; draw(); paintGrid(); };
+      if (color) return h('button', { type: 'button', class: 'swatch', 'aria-pressed': pressed, 'aria-label': text, title: text, style: `background: ${c}`, onclick: pick });
+      const pic = h('span', { class: 'pic', 'aria-hidden': 'true' });
+      pic.innerHTML = face({ ...look, [key]: value });
+      return h('button', { type: 'button', class: 'hero-option', 'aria-pressed': pressed, onclick: pick }, pic, h('span', { class: 'small' }, text));
+    }));
+  };
+  const save = h('button', { class: 'primary', onclick: async () => {
+    save.disabled = true;
+    try { await onSave(Object.keys(look).length ? { ...look } : null); toast('Kahraman kaydedildi. 🎉'); }
+    catch (e) { toast('Kaydedilemedi, tekrar dene.'); }
+    save.disabled = false;
+  } }, 'Kaydet');
+  const reset = (lk) => { look = lk; draw(); paintTabs(); paintGrid(); };
+  draw(); paintTabs(); paintGrid();
+  // Önizleme ve parça düğmeleri üstte durur: çocuk seçenekleri kaydırırken kahramanını görür.
+  return h('div', { class: 'stack hero-designer', style: 'gap: 12px' }, h('div', { class: 'hero-top' }, preview, tabs), grid,
+    h('div', { class: 'row' }, save, h('button', { onclick: () => reset(heroRandomLook()) }, '🎲 Karışık'), h('button', { class: 'ghost', onclick: () => reset({}) }, 'Sıfırla')));
+}
+
+/* Veli, Aile bölümü: çocuğun kahramanı (kız ya da erkek ve tasarım). Eskiden vesikalık fotoğraf yüklenebiliyordu; 2026-12-17'de
+   kalktı (velinin isteği: çocuk fotoğrafı toplanmasın), yerine her parçada ~20 hazır seçenek geldi. */
 function heroEditor(kid) {
   const box = h('div', { class: 'stack', style: 'gap: 12px; margin-top: 8px' }, h('p', { class: 'small muted' }, 'Yükleniyor…'));
-  const path = `${kid.id}/foto.jpg`;
-  const colors = (list) => list.map((c, i) => [i, String(i + 1), c]);
-  const ui = (p, look, gender) => {
-    const preview = h('div', { class: 'hero-preview' });
-    const draw = () => { preview.innerHTML = heroSvg(gender || null, 2, look); };
-    const choice = (label, key, options) => {
-      const btns = options.map(([value, text, color]) => h('button', { type: 'button', class: color ? 'swatch' : 'chip',
-        'aria-pressed': String((look[key] ?? '') === value), 'aria-label': color ? `${label} ${text}` : null, style: color ? `background: ${color}` : null,
-        onclick: (e) => { look[key] = value; btns.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); draw(); } }, color ? null : text));
-      return h('div', { class: 'stack', style: 'gap: 6px' }, h('span', { class: 'small' }, label), h('div', { class: 'row', style: 'gap: 8px' }, btns));
-    };
-    const genderSel = h('select', { 'aria-label': 'Kız ya da erkek', style: 'width: auto; min-height: 40px; padding: 6px 10px',
-      onchange: () => { gender = genderSel.value; draw(); } },
-      [['', 'Seçilmedi'], ['kiz', 'Kız'], ['erkek', 'Erkek']].map(([v, l]) => h('option', { value: v, selected: gender === v || null }, l)));
-    const cil = h('input', { type: 'checkbox', checked: look.cil || null, onchange: () => { look.cil = cil.checked; draw(); } });
-    const save = h('button', { class: 'primary', onclick: async () => {
-      save.disabled = true;
-      const upd = { avatar: gender || null, hero_look: Object.keys(look).length ? look : null };
-      try { await q(sb.from('profiles').update(upd).eq('id', kid.id)); } catch (e) { save.disabled = false; return toast('Kaydedilemedi, tekrar dene.'); }
-      save.disabled = false;
-      const st = state.students.find((x) => x.id === kid.id);
-      if (st) Object.assign(st, upd);
-      toast('Kahraman kaydedildi.');
-    } }, 'Kaydet');
-    // Vesikalık fotoğraf: yüklenince saatlik iş benzetir (hero_photo_at > hero_look_at iken bekliyor).
-    const pending = p.hero_photo_at && (!p.hero_look_at || p.hero_look_at < p.hero_photo_at);
-    const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true });
-    const upBtn = h('button', { onclick: () => fileIn.click() }, p.hero_photo_at ? '📷 Yeni fotoğraf yükle' : '📷 Vesikalık fotoğraf yükle');
-    fileIn.addEventListener('change', async () => {
-      const f = fileIn.files?.[0];
-      fileIn.value = '';
-      if (!f) return;
-      upBtn.disabled = true;
-      try {
-        const blob = await compressImage(f, 800, 0.85);
-        const { error } = await sb.storage.from('kahraman').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-        if (error) throw error;
-        await q(sb.from('profiles').update({ hero_photo_at: new Date().toISOString() }).eq('id', kid.id));
-        toast('Fotoğraf alındı. Bir saat içinde kahraman ona benzetilecek.');
-        load();
-      } catch (e) { upBtn.disabled = false; toast('Fotoğraf yüklenemedi, tekrar dene.'); }
-    });
-    const delBtn = p.hero_photo_at ? h('button', { class: 'ghost small danger', onclick: async () => {
-      if (!confirm('Fotoğraf silinsin mi? Kahramanın görünüşü değişmez.')) return;
-      delBtn.disabled = true;
-      const { error } = await sb.storage.from('kahraman').remove([path]);
-      if (error) { delBtn.disabled = false; return toast('Silinemedi, tekrar dene.'); }
-      try { await q(sb.from('profiles').update({ hero_photo_at: null }).eq('id', kid.id)); } catch (e) { /* fotoğraf silindi; tarih kalırsa iş fotoğrafı bulamaz, geçer */ }
-      toast('Fotoğraf silindi.');
-      load();
-    } }, 'Fotoğrafı sil') : null;
-    const note = !p.hero_photo_at ? 'Vesikalık bir fotoğraf yüklerseniz kahramanı çocuğunuza benzetirim; yine çizgi karakter kalır. Fotoğrafı yalnızca veliler görür.'
-      : pending ? '📷 Fotoğraf alındı. Kahraman bir saat içinde ona benzetilecek; sonra buradan yine değiştirebilirsiniz.'
-        : '📷 Kahraman fotoğraftan benzetildi. Beğenmediğiniz yeri buradan değiştirebilirsiniz; fotoğrafı artık silebilirsiniz.';
-    fill(box,
-      preview,
-      h('div', { class: 'spread' }, h('span', {}, 'Kız ya da erkek'), genderSel),
-      choice('Ten', 'ten', colors(HERO_LOOK.ten)),
-      choice('Yüz', 'yuz', HERO_LOOK.yuz),
-      choice('Saç rengi', 'sac', colors(HERO_LOOK.sac)),
-      choice('Saç', 'model', HERO_LOOK.model),
-      choice('Kaş', 'kas', HERO_LOOK.kas),
-      choice('Göz', 'goz', colors(HERO_LOOK.goz)),
-      choice('Göz şekli', 'gozsekli', HERO_LOOK.gozsekli),
-      choice('Burun', 'burun', HERO_LOOK.burun),
-      choice('Gülüş', 'agiz', HERO_LOOK.agiz),
-      choice('Kulak', 'kulak', HERO_LOOK.kulak),
-      choice('Gözlük', 'gozluk', HERO_LOOK.gozluk),
-      h('label', { class: 'row small' }, cil, 'Çilli'),
-      h('div', { class: 'row' }, save, h('button', { class: 'ghost', onclick: () => ui(p, {}, gender) }, 'Sıfırla')),
-      h('div', { class: 'stack', style: 'gap: 6px; padding-top: 10px; border-top: 1px solid var(--rule)' },
-        h('p', { class: 'small muted' }, note), h('div', { class: 'row' }, upBtn, delBtn), fileIn));
-    draw();
-  };
   const load = async () => {
     try {
-      const p = await q(sb.from('profiles').select('id, avatar, hero_look, hero_photo_at, hero_look_at').eq('id', kid.id).maybeSingle());
+      const p = await q(sb.from('profiles').select('id, avatar, hero_look').eq('id', kid.id).maybeSingle());
       if (!p) throw new Error('profil yok');
-      ui(p, { ...(p.hero_look || {}) }, p.avatar || '');
+      let gender = p.avatar || '';
+      const designer = h('div');
+      const paint = () => fill(designer, heroDesigner(gender, p.hero_look, 2, async (look) => {
+        const upd = { avatar: gender || null, hero_look: look };
+        await q(sb.from('profiles').update(upd).eq('id', kid.id));
+        p.hero_look = look;
+        const st = state.students.find((x) => x.id === kid.id);
+        if (st) Object.assign(st, upd);
+      }));
+      const genderSel = h('select', { 'aria-label': 'Kız ya da erkek', style: 'width: auto; min-height: 40px; padding: 6px 10px',
+        onchange: () => { gender = genderSel.value; paint(); } },
+        [['', 'Seçilmedi'], ['kiz', 'Kız'], ['erkek', 'Erkek']].map(([v, l]) => h('option', { value: v, selected: gender === v || null }, l)));
+      paint();
+      fill(box, h('div', { class: 'spread' }, h('span', {}, 'Kız ya da erkek'), genderSel), designer,
+        h('p', { class: 'small muted' }, 'Çocuğunuz da kendi kahramanını Kahramanın sayfasından tasarlayabilir. Fotoğraf istemiyoruz; bütün parçalar hazır ve sevimli.'));
     } catch (e) { fill(box, h('p', { class: 'small error' }, 'Yüklenemedi, sayfayı yenile.')); }
   };
   load();
   return box;
+}
+
+// Öğrenci: kendi kahramanını tasarlar (Kahramanın sayfasından).
+async function viewHeroDesign() {
+  loading();
+  const [p, hero] = await Promise.all([
+    q(sb.from('profiles').select('id, avatar, hero_look').eq('id', sid()).maybeSingle()),
+    typingHero().catch(() => ({ level: 2 })),
+  ]);
+  if (!p) throw new Error('profil yok');
+  render(
+    h('header', { class: 'stack', style: 'gap: 4px' }, h('h1', {}, 'Kahramanını tasarla'),
+      h('p', { class: 'muted' }, 'Saçını, gözlerini, burnunu, gülüşünü seç; istersen gözlük ve toka tak. Beğenince Kaydet.')),
+    h('section', { class: 'card' }, heroDesigner(p.avatar, p.hero_look, hero.level, async (look) => {
+      await q(sb.from('profiles').update({ hero_look: look }).eq('id', sid()));
+      if (state.student) state.student.hero_look = look;
+    })),
+    h('button', { class: 'block', onclick: () => go('hero') }, 'Kahramanına dön'));
 }
 
 /* Veli: çocuk ekler/siler, ikinci veliyi (eşini) ve öğretmenleri ekler; öğretmenin hangi

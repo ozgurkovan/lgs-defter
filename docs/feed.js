@@ -223,6 +223,7 @@ async function viewHero() {
   if (!fs) {
     return render(h('header', {}, h('h1', {}, 'Kahramanın')),
       h('p', { class: 'card' }, 'Kahramanı besleme kapalı; velin Ayarlar\'dan açabilir.'),
+      h('button', { class: 'block', onclick: () => go('tasarla') }, '🎨 Kahramanını tasarla'),
       h('button', { class: 'block', onclick: () => go('home') }, 'Ana sayfa'));
   }
   const stage = h('div', { class: 'feed-hero' }), shelf = h('div', { class: 'feed-shelf' }), status = h('div', { class: 'stack', style: 'gap: 8px' });
@@ -282,7 +283,8 @@ async function viewHero() {
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('h1', {}, 'Kahramanın'),
       h('p', { class: 'muted' }, 'Doğru cevapların bronz kazandırır. Bronzla raftan yemek al, kahramanına yedir: tok kahramanın kasları diri kalır.')),
-    h('section', { class: 'card stack', style: 'gap: 12px' }, h('div', { class: 'feed-stage' }, stage, shelf), status),
+    h('section', { class: 'card stack', style: 'gap: 12px' }, h('div', { class: 'feed-stage' }, stage, shelf), status,
+      h('button', { onclick: () => go('tasarla') }, '🎨 Kahramanını tasarla')),
     armyBox,
     h('section', { class: 'card stack', style: 'gap: 6px' },
       h('p', { class: 'label' }, 'Bronz nasıl kazanılır?'),

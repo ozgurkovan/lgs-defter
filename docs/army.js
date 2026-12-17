@@ -309,6 +309,7 @@ async function viewArmyHero(st) {
       h('p', { class: 'muted' }, 'Çalıştıkça forma numaran artar; 100 olunca asker olursun.')),
     h('section', { class: 'card stack', style: 'gap: 12px' }, heroScene(state.student, hero.level, hero.owned), h('p', { class: 'feed-say bubble' }, armySay(st))),
     armyCard(st, state.student, hero.level, paint),
+    h('button', { class: 'block', onclick: () => go('tasarla') }, '🎨 Kahramanını tasarla'),
     h('button', { class: 'block', onclick: () => go('home') }, 'Ana sayfa'));
   paint();
   armyCheck(st, state.student, hero.level);
@@ -1733,7 +1734,7 @@ const BALLET_POSES = {
 // ayakkabıları. look: profiles.hero_look; pose: BALLET_POSES anahtarı. Hep sevimli: yuvarlak yüz, pembe yanak, gülüş.
 function ballerinaSvg(look, pose = 'stand') {
   const P = BALLET_POSES[pose] || BALLET_POSES.stand;
-  const lk = look && typeof look === 'object' ? look : {};
+  const lk = heroCleanLook(look);
   const skin = HERO_LOOK.ten[lk.ten] || '#F5CBA7', hair = HERO_LOOK.sac[lk.sac] || '#6B3E26', eye = HERO_LOOK.goz[lk.goz] || HERO_LOOK.goz[0];
   const PINK = '#FF8FB8', PINKD = '#E0628F', TIGHT = '#FFD6E5', TUTU = '#FFC4DC';
   const lift = P.lift || 0, rad = (a) => (a * Math.PI) / 180, r1 = (v) => Math.round(v * 10) / 10;
