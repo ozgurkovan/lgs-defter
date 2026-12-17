@@ -603,7 +603,21 @@ async function signedUrl(bucket, path) {
   urlCache.set(key, data.signedUrl);
   return data.signedUrl;
 }
+// Sıradaki sorunun görseli önceden hazırlanır (velinin gözlemi, 2026-12-18: "neden bu şekiller çok geç geliyor
+// telefonda? baya bekliyoruz soruyu geçince"): çocuk bir soruyu çözerken sonrakinin görseli indirilir, "Sonraki soru"ya
+// basınca hazır resim ekrana konur. Hazırlanan resim bir kez kullanılır; en çok 6 tanesi bekler.
+const warmImgs = new Map();
+function warmImg(bucket, path) {
+  const key = bucket + '/' + path;
+  if (!path || warmImgs.has(key)) return;
+  const img = h('img', { class: 'qimg', alt: 'Soru görseli' });
+  warmImgs.set(key, img);
+  if (warmImgs.size > 6) warmImgs.delete(warmImgs.keys().next().value);
+  signedUrl(bucket, path).then((u) => { if (u) img.src = u; else warmImgs.delete(key); }, () => warmImgs.delete(key));
+}
 function lazyImg(bucket, path, alt) {
+  const key = bucket + '/' + path, ready = warmImgs.get(key);
+  if (ready) { warmImgs.delete(key); if (alt) ready.alt = alt; return ready; }
   const img = h('img', { class: 'qimg', alt: alt || 'Soru görseli' });
   signedUrl(bucket, path).then((u) => { if (u) img.src = u; });
   return img;
@@ -2105,6 +2119,9 @@ function showQuestion() {
   const feedback = h('div', { class: 'stack', hidden: true });
 
   const qImg = question.image_path ? lazyImg('questions', question.image_path) : null;
+  // Sonraki sorunun görseli şimdiden hazırlanır (warmImg).
+  const upNext = ss.entries[ss.index + 1]?.question;
+  if (upNext?.image_path) warmImg('questions', upNext.image_path);
   const stemEl = question.stem ? h('p', { class: 'stem' }, question.stem) : null;
   const choicesEl = h('div', { class: 'choices' }, choiceBtns, helpBtn);
   const memoNote = memory ? h('p', { class: 'note memo-note' }, 'Şekillere iyi bak. Süre bitince kaybolacaklar, sonra soru gelecek.') : null;

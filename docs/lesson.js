@@ -109,6 +109,11 @@ const lessonShown = (stage, path) => !(path === 'short' && stage.type === 'card'
 
 /* Anlatım: ekran */
 
+// Hazır resimli şekil (steps.js, figImg; BİLSEM anlatımları, 2026-12-17): adresi imzalı bağlantıyla doldurulur.
+function lessonFigImgs(el) {
+  el?.querySelectorAll('img[data-img]').forEach((im) => { signedUrl('questions', im.dataset.img).then((u) => { if (u) im.src = u; }, () => {}); });
+}
+
 // Bir ara sorunun dokunmalı kutusu. done(wrongs): çözüldüğünde (ya da doğrusu gösterildiğinde) bir kez çağrılır.
 // opts.once: tek deneme (ön bilgi sorusu); yanlışta done(1, false) çağrılır ve doğrusu gösterilir.
 // opts.solved: daha önce çözüldü; bitmiş hâliyle çizilir.
@@ -255,7 +260,7 @@ function lessonView(lesson, opts = {}) {
         const name = st.pre.topic_id ? opts.preLesson?.(st.pre.topic_id) : null;
         // Temelin anlatımında da şekil olabilir (velinin isteği: "biraz daha görsel olsaydı").
         const figHtml = stepFigure(st.pre.fig, comma), fig = figHtml ? h('div', { class: 'step-fig' }) : null;
-        if (fig) fig.innerHTML = figHtml;
+        if (fig) { fig.innerHTML = figHtml; lessonFigImgs(fig); }
         fill(extra, h('div', { class: 'note lesson-brush' }, h('b', {}, 'Sorun değil, buradan başlayalım.'), h('p', {}, st.pre.brush), fig),
           name && opts.onPre ? h('button', { class: 'block', onclick: () => opts.onPre(st.pre.topic_id, at + 1) }, `📖 Önce bunu öğrenelim: ${name}`) : null);
       };
@@ -271,7 +276,7 @@ function lessonView(lesson, opts = {}) {
         flag('pre:' + (lesson.pre.indexOf(st.pre) + 1), st.pre.ask.q, true));
     } else if (st.type === 'card') {
       const c = st.card, figHtml = stepFigure(c.fig, comma), fig = figHtml ? h('div', { class: 'step-fig' }) : null;
-      if (fig) fig.innerHTML = figHtml;
+      if (fig) { fig.innerHTML = figHtml; lessonFigImgs(fig); }
       const was = solved.has(at);
       next.disabled = !!c.ask && !was;
       const wait = c.ask && !was ? h('p', { class: 'small muted' }, 'Soruyu çözünce sonraki karta geçebilirsin.') : null;

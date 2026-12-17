@@ -217,6 +217,14 @@ function figIcons(f) {
     return s + '</span></span>' + (r.label != null ? `<b>${stepEsc(r.label, 40)}</b>` : '') + '</div>';
   }).join('') + '</div>';
 }
+// Hazır resim (velinin isteği, 2026-12-17, BİLSEM anlatımları için: "şekillerle açıkla lütfen, çocuğun anlamasını
+// sağlayalım"): { type: 'img', path, alt }. Resim 'questions' kovasında durur; adresini lesson.js imzalı bağlantıyla
+// doldurur (lessonFigImgs). Yol yalnızca küçük harf, rakam, / _ - içerir.
+function figImg(f) {
+  const p = String(f.path ?? '');
+  if (!/^[a-z0-9][a-z0-9/_-]{0,118}\.(svg|png)$/.test(p) || p.includes('//')) return '';
+  return `<img class="qimg step-img" data-img="${p}" alt="${stepEsc(f.alt || 'Soru görseli', 120)}">`;
+}
 // Adımın şekli (HTML ya da SVG yazısı); bilinmeyen ya da bozuk şekil boş.
 function stepFigure(fig, comma = true) {
   if (!fig || typeof fig !== 'object') return '';
@@ -232,6 +240,7 @@ function stepFigure(fig, comma = true) {
       case 'mark': return figMark(fig);
       case 'pie': return figPie(fig);
       case 'icons': return figIcons(fig);
+      case 'img': return figImg(fig);
       default: return '';
     }
   } catch (e) { return ''; }
