@@ -11,11 +11,16 @@
 // Beslemenin başladığı an: bronz ve tokluk bundan önceki çalışmadan sayılmaz (kimse ilk gün yığınla bronzla başlamasın).
 // Veli sonradan açarsa o çocuk için açtığı an (profiles.hero_feed_at).
 const FEED_START = '2026-11-09T00:00:00+03:00';
-const FEED_DECAY = 50; // günde düşen tokluk: tam tok kahraman iki günde acıkır
+const FEED_DECAY = 50; // 35 soruluk planda günde düşen tokluk: tam tok kahraman iki günde acıkır
+// Fiyatlar herkes için aynı (velinin isteği, 2026-12-17: kardeşler birbirinin rafını görüyor; çok soru çözen az hamburger
+// almasın). Fiyat 35 soruluk plana göre. Plan farkını açlık taşır: planı büyük olanın kahramanı daha çabuk acıkır, en çok
+// 50 soruluk plan kadar (tavan); planı küçük olanınki daha yavaş acıkır.
+const FEED_PRICE_PLAN = 35;
+const FEED_HUNGER_CAP = 50;
 const FEED_WORDS_PER = 4; // ilk denemede doğru dört kelime kartı 1 bronz
 const FEED_GAME_CHARS = 40; // Kelime roketinde yazılan her 40 harf 1 bronz (günlük sınıra kadar)
-// Yemekler. k: fiyatın günlük plana oranı (fiyat çocuğun planına göre: günde 105 soru çözenle 35 soru çözen aynı emekle
-// doyursun); value: doyurduğu kadar (tokluk 0–100). treat: keyif yiyeceği, doyurduğuna göre pahalı.
+// Yemekler. k: fiyatın 35 soruluk plana oranı; value: doyurduğu kadar (tokluk 0–100). treat: keyif yiyeceği, doyurduğuna
+// göre pahalı.
 const FEED_FOODS = [
   { id: 'elma', name: 'Elma', emoji: '🍎', k: 0.07, value: 6 },
   { id: 'sut', name: 'Süt', emoji: '🥛', k: 0.12, value: 10 },
@@ -28,7 +33,9 @@ const FEED_FOODS = [
 const feedOn = (p) => p?.hero_feed ?? ((p?.grade || 8) <= 7);
 const feedStart = (p) => (p?.hero_feed_at && new Date(p.hero_feed_at) > new Date(FEED_START) ? p.hero_feed_at : FEED_START);
 const feedPaused = (p) => Array.isArray(p?.hero_pauses) && p.hero_pauses.some((x) => Array.isArray(x) && x[0] && !x[1]);
-const feedPrice = (food, unit) => Math.max(1, Math.round(food.k * unit));
+const feedPrice = (food) => Math.max(1, Math.round(food.k * FEED_PRICE_PLAN));
+// Günde düşen tokluk: günlük plandaki soru sayısıyla orantılı, en çok 50 soruluk plan kadar.
+const feedDecay = (unit) => (FEED_DECAY * Math.min(Math.max(0, unit || 0), FEED_HUNGER_CAP)) / FEED_PRICE_PLAN;
 // Kazanılan bronz, gün gün sayılardan (hero_feed_stats). unit: günlük plandaki soru sayısı. Her doğru cevap 1 bronz;
 // planın yarısını ve tamamını çözdüğü gün ikramiye (doğru sayısından bağımsız: zorlanan çocuğun kahramanı aç kalmasın);
 // ilk denemede doğru dört kelime kartı 1; günün klavye dersleri (yıldızlı, günlük ders sayısına kadar) ve Kelime roketi
@@ -58,10 +65,10 @@ function feedActiveMs(from, to, pauses) {
   return Math.max(0, ms);
 }
 // Şimdiki tokluk (0–100): son yemekten sonraki tokluktan, geçen süre kadar düşer. Hiç yemediyse beslemenin başında tam
-// toktu. last: { after, at } ya da null.
-function feedSatiety(last, since, now, pauses) {
+// toktu. last: { after, at } ya da null. decay: günde düşen tokluk (feedDecay).
+function feedSatiety(last, since, now, pauses, decay = FEED_DECAY) {
   const base = last ? last.after : 100, from = +new Date(last ? last.at : since);
-  return Math.min(100, Math.max(0, base - (FEED_DECAY * feedActiveMs(from, now, pauses)) / 86400000));
+  return Math.min(100, Math.max(0, base - (decay * feedActiveMs(from, now, pauses)) / 86400000));
 }
 // Kahramanın hali: mutlu (tok, kasları diri), iyi, ac, cokac (halsiz). form: pazıların dolgunluğu (0,2–1).
 function feedMood(sat) {
@@ -70,8 +77,8 @@ function feedMood(sat) {
 }
 const FEED_MOOD_NAME = { mutlu: 'Tok ve mutlu', iyi: 'İyi', ac: 'Acıktı', cokac: 'Çok aç' };
 // Parasının yettiği en doyurucu yemek (önce asıl yemekler, yoksa keyif yiyeceği); hiçbirine yetmiyorsa null.
-function feedPick(balance, unit) {
-  const can = FEED_FOODS.filter((f) => feedPrice(f, unit) <= balance).sort((a, b) => !!a.treat - !!b.treat || b.value - a.value);
+function feedPick(balance) {
+  const can = FEED_FOODS.filter((f) => feedPrice(f) <= balance).sort((a, b) => !!a.treat - !!b.treat || b.value - a.value);
   return can[0] || null;
 }
 // Kahramanın sözü: yardım ister, suçlamaz (velinin isteği). Parası yetiyorsa yemek ister; yetmiyorsa en ucuz yemeğe kaç
@@ -80,10 +87,10 @@ function feedSay(fs) {
   const mood = feedMood(fs.sat).key, low = (t) => t.toLocaleLowerCase('tr');
   if (fs.paused) return 'Dinleniyorum. 🌴 Döndüğünde birlikte çalışırız!';
   if (mood === 'mutlu') return 'Karnım tok, kaslarım dipdiri! 💪 Teşekkür ederim.';
-  const pick = feedPick(fs.balance, fs.unit);
+  const pick = feedPick(fs.balance);
   if (pick) return `${mood === 'iyi' ? '' : 'Acıktım! '}🥉 ${fs.balance} bronzun var. Bana ${low(pick.name)} alır mısın?`;
-  const cheap = FEED_FOODS.reduce((a, b) => (feedPrice(b, fs.unit) < feedPrice(a, fs.unit) ? b : a));
-  const need = feedPrice(cheap, fs.unit) - fs.balance;
+  const cheap = FEED_FOODS.reduce((a, b) => (feedPrice(b) < feedPrice(a) ? b : a));
+  const need = feedPrice(cheap) - fs.balance;
   if (mood === 'cokac') return `Karnım çok acıktı 🥺 Bana yardım eder misin? ${need} doğru cevapla ${low(cheap.name)} alabiliriz.`;
   if (mood === 'ac') return `Biraz acıktım. ${need} doğru cevapla ${low(cheap.name)} alabiliriz. Birlikte çalışalım mı?`;
   return 'Bugün de birlikte çalışalım mı? Doğru cevapların bana yemek oluyor.';
@@ -105,7 +112,7 @@ async function loadFeed(p = state.student, withHero = true) {
   if (!stats) return null;
   const unit = Math.max(1, planTotal(dailyPlan(p)));
   const parts = feedEarned(stats.days, unit, typingPerDay(p));
-  const sat = feedSatiety(meals[0] ? { after: meals[0].after, at: meals[0].fed_at } : null, since, Date.now(), p.hero_pauses);
+  const sat = feedSatiety(meals[0] ? { after: meals[0].after, at: meals[0].fed_at } : null, since, Date.now(), p.hero_pauses, feedDecay(unit));
   return { p, unit, parts, spent: stats.spent, balance: Math.max(0, parts.total - stats.spent), sat, meals, hero, paused: feedPaused(p),
     today: (stats.days || []).find((d) => d.day === localDate()) || null };
 }
@@ -130,7 +137,7 @@ function feedHomeCard() {
     const level = fs ? fs.hero.level : solo.level;
     const pic = h('div', { class: 'feed-face', 'aria-hidden': 'true' });
     pic.innerHTML = heroSvg(state.student.avatar, level, state.student.hero_look, fs ? feedMood(fs.sat) : undefined, armyView(state.student, st));
-    const can = fs && fs.sat < 70 && !!feedPick(fs.balance, fs.unit); // tokken düğme öne çıkmaz
+    const can = fs && fs.sat < 70 && !!feedPick(fs.balance); // tokken düğme öne çıkmaz
     fill(box, pic, h('div', { class: 'stack feed-side' },
       h('p', { class: 'feed-say' }, fs ? feedSay(fs) : armySay(st)),
       fs ? feedBar(fs.sat) : null,
@@ -182,7 +189,7 @@ async function viewHero() {
   let said = null, busy = false;
   const feed = async (food, tile) => {
     if (busy) return;
-    const price = feedPrice(food, fs.unit);
+    const price = feedPrice(food);
     if (fs.balance < price) return toast(`${food.emoji} ${food.name} için ${price - fs.balance} bronz daha gerek.`);
     if (fs.sat >= 95) return toast('Karnım tok, şimdi yiyemem. 😊');
     busy = true;
@@ -204,7 +211,7 @@ async function viewHero() {
     if (yum) { scene.classList.add('yum'); scene.append(h('span', { class: 'feed-heart', 'aria-hidden': 'true' }, '❤️')); }
     fill(stage, h('p', { class: 'feed-say bubble' }, said || feedSay(fs)), scene);
     fill(shelf, h('p', { class: 'label' }, 'Yemekler'), FEED_FOODS.map((food) => {
-      const price = feedPrice(food, fs.unit), short = fs.balance < price;
+      const price = feedPrice(food), short = fs.balance < price;
       const tile = h('button', { class: 'feed-food' + (short ? ' short' : ''), 'aria-label': `${food.name}, ${price} bronz${short ? ', bronzun yetmiyor' : ''}`,
         onclick: () => feed(food, tile) }, h('span', { class: 'emoji' }, food.emoji), h('span', { class: 'small' }, food.name), h('b', { class: 'num small' }, `🥉 ${price}`));
       return tile;
@@ -261,7 +268,8 @@ function feedSetting(p) {
   const row = h('div', { class: 'stack', style: 'gap: 4px; padding: 10px 0 4px; border-top: 1px solid var(--rule)' },
     h('label', { class: 'row' }, on, h('b', {}, 'Kahramanı besleme')),
     h('p', { class: 'small muted' }, 'Çocuk çalışmazsa kahramanı acıkır; doğru cevaplarla bronz kazanıp ona yemek yedirir, kahraman ana sayfada '
-      + 'yardım ister. Seviye, araçlar ve eşyalar kaybolmaz. 7. sınıfa kadar açık gelir; büyük çocuğa çocukça gelebilir, isterseniz açın. '
+      + 'yardım ister. Seviye, araçlar ve eşyalar kaybolmaz. Yemek fiyatları her çocuk için aynıdır; günlük planı büyük olan '
+      + 'çocuğun kahramanı daha çabuk acıkır (en çok 50 soruluk plan kadar). 7. sınıfa kadar açık gelir; büyük çocuğa çocukça gelebilir, isterseniz açın. '
       + 'Kapatıp yeniden açınca bronz sıfırdan başlar.'),
     h('label', { class: 'row small' }, pause, 'Açlığı dondur (hastalık, tatil): kahraman acıkmaz'),
     status);
