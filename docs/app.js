@@ -4231,6 +4231,9 @@ const darken = (hex, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.sl
 // mood (kahramanı besleme, feed.js): { key: 'mutlu' | 'iyi' | 'ac' | 'cokac', form: pazıların dolgunluğu 0–1 }. Aç kahramanın
 // pazıları söner, kaşları kaygılı olur, karnı guruldar; çok açken kolları yana düşer, ağzı küçük bir "o" olur. Tokken gülüşü büyür, pazıları parlar.
 // Aç hali de sevimli kalır (iri gözler, pembe yanak; gözyaşı yok). mood verilmezse çizim eskisiyle birebir aynıdır.
+// mood.thin (0–1): aç kaldıkça zayıflar (gövde, kollar, bacaklar incelir; yüz aynı kalır). mood.belly (0–1): çok yiyince
+// tişörtün altında yuvarlak, sevimli bir göbek. mood.pump (0–1): göbek kasa dönerken pazılar şişer, yanında parıltı.
+// Üçü de yoksa ya da 0'sa çizim değişmez.
 // army (asker kahraman, army.js): { num: forma numarası, corps: seçtiği kol ya da null, rank: rütbe sırası (askerse 0–12) }.
 // Asker değilse göğsünde numarası durur (yıldızın ve "10"un yerinde; pelerinli seviyelerde amblem ya da madalya sola
 // kayar, numara sağda). Askerse kolunun üniforması (kamuflaj, denizci yakası), pantolon ve bot, kolunun şapkası (subay
@@ -4283,6 +4286,8 @@ function heroSvg(gender, level, look, mood, army) {
   const L = Math.min(10, Math.max(0, level | 0));
   const form = mood ? Math.min(1, Math.max(0, mood.form ?? 1)) : 1;
   const tired = mood?.key === 'cokac', hungry = tired || mood?.key === 'ac', happy = mood?.key === 'mutlu';
+  const unit01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+  const thin = unit01(mood?.thin), belly = unit01(mood?.belly), pump = unit01(mood?.pump);
   const lk = look && typeof look === 'object' ? look : {};
   const skin = HERO_LOOK.ten[lk.ten] || '#F5CBA7', shade = darken(skin, 0.88);
   const hair = HERO_LOOK.sac[lk.sac] || (gender === 'kiz' ? '#6B3E26' : '#4A2E1F');
@@ -4301,7 +4306,9 @@ function heroSvg(gender, level, look, mood, army) {
   // Askerken: üniforma; tişört süsleri, pelerin, şapka ve taç çıkar, madalya kalır.
   const o = uni ? { shirt: uni.shirt, shorts: uni.pants, shoe: uni.boot, medal: base.medal } : base;
   const cx = 100, sy = 106;
-  const tw = 34 + L * 2.2, arm = (7 + L * 1.3) * (0.85 + 0.15 * form), bic = (2 + L * 1.7) * (0.25 + 0.75 * form), ex = 28 + L * 1.3, legW = 11 + L * 0.5;
+  let tw = 34 + L * 2.2, arm = (7 + L * 1.3) * (0.85 + 0.15 * form), bic = (2 + L * 1.7) * (0.25 + 0.75 * form), ex = 28 + L * 1.3, legW = 11 + L * 0.5;
+  if (thin) { tw *= 1 - 0.24 * thin; arm *= 1 - 0.32 * thin; legW *= 1 - 0.34 * thin; }
+  if (pump) bic = Math.max(bic, 2 + L * 1.7) + 4.5 * pump;
   // Göğsün iki sütunu (bayrak ve rütbe solda; madalya ve numara sağda) ve numaranın yazısı
   const colL = cx - tw * 0.25, colR = cx + tw * 0.25, k = Math.min(1.15, tw / 52);
   const digits = num == null ? 0 : String(num).length;
@@ -4319,6 +4326,16 @@ function heroSvg(gender, level, look, mood, army) {
   s.push(`<rect x="${cx - tw / 2 + 1}" y="140" width="${tw - 2}" height="25" rx="9" fill="${o.shorts}"/>`);
   // Gövde ve tişört süsleri
   s.push(`<rect x="${cx - tw / 2}" y="${sy - 10}" width="${tw}" height="${154 - sy}" rx="15" fill="${o.shirt}"/>`);
+  // Göbek: tişörtün alt yarısı öne doğru yuvarlanır (çizgisiz, tişörtle bir); altında yumuşak gölge, üstünde parlaklık,
+  // tişörtün altından minik bir göbek deliği görünür.
+  if (belly) {
+    const bw = tw / 2 + 2 + 9 * belly, bh = 9 + 7 * belly, by = 134;
+    s.push(`<ellipse cx="${cx}" cy="${by + 3}" rx="${bw * 0.86}" ry="${bh * 0.9}" fill="${skin}"/>`
+      + `<path d="M${cx - 2} ${by + bh * 0.62} q2 ${1.6 + belly} 4 0" stroke="${darken(skin, 0.7)}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`
+      + `<path d="M${cx - bw} ${by} A${bw} ${bh} 0 0 0 ${cx + bw} ${by} L${cx + bw} ${by - bh} L${cx - bw} ${by - bh} Z" fill="${o.shirt}" transform="translate(0 ${-bh * 0.18})"/>`
+      + `<path d="M${cx - bw * 0.8} ${by + bh * 0.25} q${bw * 0.8} ${bh * 0.55} ${bw * 1.6} 0" stroke="${darken(o.shirt, 0.82)}" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".55"/>`
+      + `<path d="M${cx - bw * 0.6} ${by - bh * 0.55} q${bw * 0.3} ${-bh * 0.3} ${bw * 0.62} ${-bh * 0.15}" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".4"/>`);
+  }
   if (uni?.camo) {
     for (const [fx, y, rx, ry, c] of [[-0.3, 103, 0.13, 3.6, 0], [0.27, 109, 0.15, 4, 1], [-0.06, 117, 0.12, 3.2, 2], [0.3, 127, 0.11, 3.4, 0], [-0.28, 133, 0.14, 3.6, 1], [0.05, 146, 0.16, 3.4, 2]]) {
       s.push(`<ellipse cx="${cx + fx * tw}" cy="${y}" rx="${rx * tw}" ry="${ry}" fill="${uni.camo[c]}"/>`);
@@ -4356,7 +4373,7 @@ function heroSvg(gender, level, look, mood, army) {
     s.push(`<line x1="${shx}" y1="${sy}" x2="${shx + d * 9}" y2="${sy + 1}" stroke="${o.shirt}" stroke-width="${arm + 6}" stroke-linecap="round"/>`);
     if (o.bands) s.push(`<line x1="${elx}" y1="${band}" x2="${elx}" y2="${band + 6}" stroke="#FFC531" stroke-width="${arm + 3}"/>`);
     s.push(`<circle cx="${elx}" cy="${fy}" r="${arm * 0.62 + 2.5}" fill="${skin}"/>`);
-    if (happy) s.push(`<text x="${elx + d * (arm * 0.62 + 11)}" y="${fy - 4}" text-anchor="middle" font-size="12">✨</text>`);
+    if (happy || (pump && !tired)) s.push(`<text x="${elx + d * (arm * 0.62 + 11)}" y="${fy - 4}" text-anchor="middle" font-size="12">✨</text>`);
     // Karın gurultusu: gövdenin iki yanında küçük dalgalar.
     if (hungry && !tired) for (const y of [126, 133]) s.push(`<path d="M${cx + d * (tw / 2 + 5)} ${y} q${d * 2.5} -2.6 ${d * 5} 0 t${d * 5} 0" stroke="#7A8088" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".75"/>`);
   }
@@ -4707,7 +4724,7 @@ async function viewWords() {
       h('p', { class: 'label' }, 'İngilizce'), h('h1', {}, 'Kelime kartları'),
       h('p', { class: 'muted' }, 'İngilizce kelimeler, kolaydan zora. Bilemediğin kelime yakında yine gelir; bildikçe daha seyrek gelir.')),
     h('section', { class: 'card stack', style: 'gap: 10px' },
-      heroScene(state.student, level, owned, feed ? feedMood(feed.sat) : undefined),
+      heroScene(state.student, level, owned, feed ? feed.body : undefined),
       h('div', { class: 'spread' },
         h('b', {}, `💪 Güç ${level}`),
         h('b', { class: 'num' }, `🪙 ${coins.balance}`),

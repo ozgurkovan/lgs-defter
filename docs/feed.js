@@ -70,12 +70,43 @@ function feedSatiety(last, since, now, pauses, decay = FEED_DECAY) {
   const base = last ? last.after : 100, from = +new Date(last ? last.at : since);
   return Math.min(100, Math.max(0, base - (decay * feedActiveMs(from, now, pauses)) / 86400000));
 }
+// Kahramanın vücudu (velinin isteği, 2026-12-17: "ölmesin ama çok zayıflasın; çok beslenirse göbeği çıksın, birkaç
+// aşamada kasa dönsün"). Kahraman hiç ölmez.
+//  thin (0–1): tokluk sıfırda kaldıkça aşama aşama zayıflar: sıfırda geçen her gün bir aşama (1/3, 2/3, 1); ilk yemekte
+//    hemen toparlanır (yediyse tokluk sıfırın üstüne çıkar).
+//  belly / pump (0–1): son 24 saatte toplam FEED_BELLY ve üstü doyurmuş, son yemeği yeni yediyse göbeği çıkar; göbek
+//    FEED_BELLY_STEPS aşamalarıyla birkaç dakikada kasa döner (göbek küçülürken pazılar şişer), sonra pazılar normale döner.
+//    Göbeğin büyüklüğü fazla yediği kadar (en az 0,6).
+const FEED_BELLY = 100;
+const FEED_THIN_DAYS = 3;
+// [bu dakikaya kadar, göbek, pazı]
+const FEED_BELLY_STEPS = [[1, 1, 0], [2, 0.75, 0.25], [3, 0.5, 0.5], [4, 0.25, 0.75], [10, 0, 1]];
+// meals: en yeniden eskiye { value, after, at }.
+function feedBody(meals, since, now, pauses, decay = FEED_DECAY) {
+  const list = Array.isArray(meals) ? meals.filter((m) => m && Number.isFinite(+new Date(m.at))) : [];
+  const last = list[0] || null;
+  const base = last ? last.after : 100, from = +new Date(last ? last.at : since);
+  const active = feedActiveMs(from, now, pauses) / 86400000, zero = decay > 0 ? base / decay : Infinity;
+  const thin = active > zero ? Math.min(FEED_THIN_DAYS, Math.ceil(active - zero)) / FEED_THIN_DAYS : 0;
+  let belly = 0, pump = 0;
+  if (last) {
+    const t = +new Date(last.at), eaten = list.filter((m) => +new Date(m.at) > t - 86400000).reduce((a, m) => a + (m.value || 0), 0);
+    const step = eaten >= FEED_BELLY && now >= t ? FEED_BELLY_STEPS.find(([until]) => (now - t) / 60000 < until) : null;
+    if (step) { belly = step[1] * Math.min(1, 0.6 + (eaten - FEED_BELLY) / 125); pump = step[2]; }
+  }
+  return { thin, belly, pump };
+}
 // Kahramanın hali: mutlu (tok, kasları diri), iyi, ac, cokac (halsiz). form: pazıların dolgunluğu (0,2–1).
 function feedMood(sat) {
   const key = sat >= 70 ? 'mutlu' : sat >= 40 ? 'iyi' : sat >= 15 ? 'ac' : 'cokac';
   return { key, form: Math.min(1, Math.max(0.2, 0.2 + (0.8 * sat) / 70)) };
 }
 const FEED_MOOD_NAME = { mutlu: 'Tok ve mutlu', iyi: 'İyi', ac: 'Acıktı', cokac: 'Çok aç' };
+// Çizim için hal ve vücut (heroSvg'nin mood'u). fs: loadFeed'in sonucu.
+function feedLook(fs, now = Date.now()) {
+  const meals = (fs.meals || []).map((m) => ({ value: m.value, after: m.after, at: m.fed_at }));
+  return { ...feedMood(fs.sat), ...feedBody(meals, fs.since, now, fs.p?.hero_pauses, fs.decay) };
+}
 // Parasının yettiği en doyurucu yemek (önce asıl yemekler, yoksa keyif yiyeceği); hiçbirine yetmiyorsa null.
 function feedPick(balance) {
   const can = FEED_FOODS.filter((f) => feedPrice(f) <= balance).sort((a, b) => !!a.treat - !!b.treat || b.value - a.value);
@@ -86,11 +117,17 @@ function feedPick(balance) {
 function feedSay(fs) {
   const mood = feedMood(fs.sat).key, low = (t) => t.toLocaleLowerCase('tr');
   if (fs.paused) return 'Dinleniyorum. 🌴 Döndüğünde birlikte çalışırız!';
+  const body = fs.body || {};
+  if (body.belly > 0 && !body.pump) return 'Çok yedim, göbeğim çıktı! 😄 Birazdan kasa dönüşecek.';
+  if (body.belly > 0) return 'Göbeğim kasa dönüşüyor… 💪';
+  if (body.pump > 0) return 'Göbeğim kasa dönüştü! 💪 Bak ne güçlüyüm!';
   if (mood === 'mutlu') return 'Karnım tok, kaslarım dipdiri! 💪 Teşekkür ederim.';
   const pick = feedPick(fs.balance);
+  if (pick && body.thin > 0) return `Çok zayıfladım 🥺 🥉 ${fs.balance} bronzun var. Bana ${low(pick.name)} alır mısın? Bir yemek beni hemen toparlar.`;
   if (pick) return `${mood === 'iyi' ? '' : 'Acıktım! '}🥉 ${fs.balance} bronzun var. Bana ${low(pick.name)} alır mısın?`;
   const cheap = FEED_FOODS.reduce((a, b) => (feedPrice(b) < feedPrice(a) ? b : a));
   const need = feedPrice(cheap) - fs.balance;
+  if (mood === 'cokac' && body.thin > 0) return `Çok zayıfladım 🥺 ${need} doğru cevapla ${low(cheap.name)} alabiliriz; bir yemek beni hemen toparlar.`;
   if (mood === 'cokac') return `Karnım çok acıktı 🥺 Bana yardım eder misin? ${need} doğru cevapla ${low(cheap.name)} alabiliriz.`;
   if (mood === 'ac') return `Biraz acıktım. ${need} doğru cevapla ${low(cheap.name)} alabiliriz. Birlikte çalışalım mı?`;
   return 'Bugün de birlikte çalışalım mı? Doğru cevapların bana yemek oluyor.';
@@ -112,9 +149,12 @@ async function loadFeed(p = state.student, withHero = true) {
   if (!stats) return null;
   const unit = Math.max(1, planTotal(dailyPlan(p)));
   const parts = feedEarned(stats.days, unit, typingPerDay(p));
-  const sat = feedSatiety(meals[0] ? { after: meals[0].after, at: meals[0].fed_at } : null, since, Date.now(), p.hero_pauses, feedDecay(unit));
-  return { p, unit, parts, spent: stats.spent, balance: Math.max(0, parts.total - stats.spent), sat, meals, hero, paused: feedPaused(p),
+  const decay = feedDecay(unit);
+  const sat = feedSatiety(meals[0] ? { after: meals[0].after, at: meals[0].fed_at } : null, since, Date.now(), p.hero_pauses, decay);
+  const fs = { p, unit, since, decay, parts, spent: stats.spent, balance: Math.max(0, parts.total - stats.spent), sat, meals, hero, paused: feedPaused(p),
     today: (stats.days || []).find((d) => d.day === localDate()) || null };
+  fs.body = feedLook(fs);
+  return fs;
 }
 
 // Tokluk çubuğu: yeşil (tok), sarı (acıktı), kırmızı (çok aç).
@@ -136,7 +176,7 @@ function feedHomeCard() {
     if (!fs && !st) return;
     const level = fs ? fs.hero.level : solo.level;
     const pic = h('div', { class: 'feed-face', 'aria-hidden': 'true' });
-    pic.innerHTML = heroSvg(state.student.avatar, level, state.student.hero_look, fs ? feedMood(fs.sat) : undefined, armyView(state.student, st));
+    pic.innerHTML = heroSvg(state.student.avatar, level, state.student.hero_look, fs ? fs.body : undefined, armyView(state.student, st));
     const can = fs && fs.sat < 70 && !!feedPick(fs.balance); // tokken düğme öne çıkmaz
     fill(box, pic, h('div', { class: 'stack feed-side' },
       h('p', { class: 'feed-say' }, fs ? feedSay(fs) : armySay(st)),
@@ -206,7 +246,7 @@ async function viewHero() {
     paint(true);
   };
   const paint = (yum = false) => {
-    const mood = feedMood(fs.sat);
+    const mood = fs.body = feedLook(fs);
     const scene = heroScene(fs.p, fs.hero.level, fs.hero.owned, mood);
     if (yum) { scene.classList.add('yum'); scene.append(h('span', { class: 'feed-heart', 'aria-hidden': 'true' }, '❤️')); }
     fill(stage, h('p', { class: 'feed-say bubble' }, said || feedSay(fs)), scene);
@@ -224,6 +264,16 @@ async function viewHero() {
       today.length ? h('p', { class: 'small muted' }, 'Bugün yedikleri: ', today.map((m) => FEED_FOODS.find((f) => f.id === m.food)?.emoji || '🍽️').reverse().join(' ')) : null);
   };
   paint();
+  // Göbek dakikalar içinde aşama aşama kasa döner: sayfa açıkken aşama değişince kahraman yeniden çizilir.
+  const stageKey = (b) => [b.thin, b.belly, b.pump].join();
+  let shown = stageKey(fs.body);
+  const tick = setInterval(() => {
+    if (!stage.isConnected) return clearInterval(tick);
+    if (busy || stageKey(feedLook(fs)) === shown) return;
+    said = null;
+    paint();
+    shown = stageKey(fs.body);
+  }, 5000);
   const p = fs.parts, typing = typingPerDay(fs.p) > 0;
   const armyBox = h('div');
   const paintArmy = () => { fill(armyBox, army ? armyCard(army, fs.p, fs.hero.level, () => { paint(); paintArmy(); }) : null); };

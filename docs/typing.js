@@ -563,7 +563,7 @@ async function viewTyping() {
         + 'Bir dersten üç yıldız alınca sonraki açılır.')),
     hasKeyboard() ? null : h('p', { class: 'card warn' }, 'Bu dersler bilgisayar klavyesiyle yapılır. Bilgisayardan aç.'),
     h('section', { class: 'card stack', style: 'gap: 10px' },
-      heroScene(state.student, hero.level, hero.owned, feed ? feedMood(feed.sat) : undefined),
+      heroScene(state.student, hero.level, hero.owned, feed ? feed.body : undefined),
       h('div', { class: 'spread' },
         h('b', {}, `💪 Güç ${hero.level}`),
         h('b', { class: 'num' }, `🪙 ${hero.coins.balance}`),
