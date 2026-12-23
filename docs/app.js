@@ -3107,6 +3107,10 @@ async function viewUpload(kind) {
     }
   }
 
+  // Kâğıttaki ad, numara ve yüz yapay zekâya gitmesin: süzgeç (tools/sanitize.py) her şeyi yakalayamaz, önce aile kapatır.
+  const gizlilikNotu = h('p', { class: 'small muted' },
+    '🔒 Fotoğrafta ad, soyad, okul numarası ya da yüz görünmesin. Varsa üstünü kapat ya da fotoğrafın dışında bırak.');
+
   if (kind === 'soru') {
     render(
       h('header', { class: 'stack', style: 'gap: 4px' },
@@ -3117,6 +3121,7 @@ async function viewUpload(kind) {
       h('p', { class: 'note', style: 'border-left: 4px solid var(--amber)' },
         '✏️ Yapamadığın her soruda nerede takıldığını, hangi şıklar arasında kaldığını ve hangisini işaretlediğini yaz: ' +
         'fotoğrafı çekmeden önce kâğıdın üstüne kalemle ya da aşağıdaki Not kısmına numarasıyla (1. soru: …).'),
+      gizlilikNotu,
       planLine,
       photoPicker('Yapamadığım sorular', 'Çözümünü takıldığın yerden anlatırım; konusu hata tekrarına girer.', 'yapamadim', photos, refresh),
       photoPicker('Beğendiğim sorular', 'Sevdiğin konulardan daha çok soru gelir.', 'begendim', photos, refresh),
@@ -3131,6 +3136,7 @@ async function viewUpload(kind) {
         h('p', { class: 'label' }, 'Okuduğum kitap'), h('h1', {}, 'Kitap sayfalarını gönder'),
         h('p', { class: 'muted' }, 'Okuduğun sayfaların fotoğrafını çek. Kitaptan sorular hazırlayacağım; böylece kitabı okuyup anladığını göreceğiz.')),
       h('section', { class: 'card stack' }, h('label', { class: 'field' }, 'Hangi kitap?', bookSel), bookNew, planLine),
+      gizlilikNotu,
       photoPicker('Kitabın sayfaları', 'Sırayla çek, ilk okuduğun sayfadan başla. Yazılar net okunsun, sayfa numarası görünsün. Bölüm bölüm de gönderebilirsin.',
         'okuma', photos, refresh),
       h('section', { class: 'card' }, h('label', { class: 'field' }, 'Not', noteInput)),
@@ -3143,6 +3149,7 @@ async function viewUpload(kind) {
       h('header', { class: 'stack', style: 'gap: 4px' },
         h('p', { class: 'label' }, 'Soru havuzu'), h('h1', {}, 'Kitap sayfası ekle'),
         h('p', { class: 'muted' }, 'Soru bankasından sayfa fotoğrafları. Cevap anahtarı ayrı sayfadaysa onu da çek.')),
+      gizlilikNotu,
       photoPicker('Sayfalar', 'Her sayfa düz ve net olsun, gölge düşmesin.', 'kitap_sayfa', photos, refresh),
       h('section', { class: 'card' }, h('label', { class: 'field' }, 'Not', noteInput)),
       sendBar);
@@ -3156,6 +3163,7 @@ async function viewUpload(kind) {
       h('h1', {}, state.profile.role === 'parent' ? `${state.student.display_name} için deneme gönder` : 'Denemeni gönder'),
       h('p', { class: 'muted' }, 'Kitapçığın tamamı ve varsa optik formun. Cevap anahtarı gerekmiyor, soruları ben çözüyorum.')),
     h('section', { class: 'card' }, h('label', { class: 'field' }, 'Hangi deneme?', examSel), newBox, planLine),
+    gizlilikNotu,
     photoPicker('1. Kitapçık sayfaları', 'Tüm sayfalar, sırayla. Karalamaların görünsün; T ve yuvarlak işaretlerin de.', 'kitapcik', photos, refresh),
     photoPicker('2. Optik form (varsa)', null, 'optik', photos, refresh),
     h('section', { class: 'card' }, h('h3', {}, 'Süre yetti mi?'), h('div', { class: 'chips' }, timeChips)),
