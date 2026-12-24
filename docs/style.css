@@ -954,6 +954,7 @@ label.row > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; f
 .fb-invite-new { gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--rule); }
 .fb-books h2 { margin: 0; }
 .fb-reported h2 { margin: 0; }
+.fb-key h2 { margin: 0; }
 .fb-shots:empty { display: none; }
 .fb-imgs img { max-width: 140px; max-height: 180px; border: 1px solid var(--rule); border-radius: 8px; display: block; }
 .fb-book-qs { padding: 6px 0; }

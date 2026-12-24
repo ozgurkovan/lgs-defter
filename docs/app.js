@@ -5908,13 +5908,77 @@ async function destekKey() {
     return await new Promise((res) => { const q0 = db.transaction('k').objectStore('k').get('ozel'); q0.onsuccess = () => res(q0.result || null); q0.onerror = () => res(null); });
   } catch (e) { return null; }
 }
-async function destekKeySave(file) {
-  const jwk = JSON.parse(await file.text());
-  if (jwk.n !== DESTEK_PUB.n) throw new Error('destek_anahtar');
+/* Passphrase-locked copy of the private key in Supabase (owner's decision, 2026-12-24: "Parolayla kilitli";
+   supabase/support-key.sql). The admin sets it up once (key file + passphrase); on any other device the passphrase
+   alone unlocks it. The key is wrapped here in the browser (PBKDF2-SHA256 -> AES-GCM); the server never sees the
+   passphrase or the plain key. */
+const DESTEK_ITER = 600000;
+const b64 = (u8) => btoa(String.fromCharCode(...u8));
+const unb64 = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
+async function destekPassKey(pass, salt, iterations) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function destekWrap(jwkText, pass, iterations = DESTEK_ITER) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await destekPassKey(pass, salt, iterations), new TextEncoder().encode(jwkText));
+  const out = new Uint8Array(body);
+  let wrapped = '';
+  for (let i = 0; i < out.length; i += 3000) wrapped += String.fromCharCode(...out.subarray(i, i + 3000));
+  return { salt: b64(salt), iv: b64(iv), wrapped: btoa(wrapped), iterations };
+}
+async function destekUnwrap(rec, pass) {
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, await destekPassKey(pass, unb64(rec.salt), rec.iterations), unb64(rec.wrapped));
+  return new TextDecoder().decode(plain);
+}
+async function destekKeyStore(jwk) {
   const key = await crypto.subtle.importKey('jwk', jwk, DESTEK_ALG, false, ['decrypt']);
   const db = await destekDb();
   await new Promise((res, rej) => { const tx = db.transaction('k', 'readwrite'); tx.objectStore('k').put(key, 'ozel'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
   return key;
+}
+// Admin card: set the key up (file + passphrase), or unlock it on this browser with the passphrase.
+async function destekKeyCard(done) {
+  if (await destekKey()) return null;
+  let rec = null;
+  try { rec = (await sb.rpc('support_key_get')).data || null; } catch (e) { rec = null; }
+  if (rec && rec.pub_n !== DESTEK_PUB.n) rec = null;
+  const pass = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'Parola', placeholder: 'Parola' });
+  if (rec) {
+    const open = h('button', { type: 'button', class: 'primary block', onclick: async () => {
+      open.disabled = true;
+      try { await destekKeyStore(JSON.parse(await destekUnwrap(rec, pass.value))); toast('Ekran görüntüleri bu tarayıcıda açıldı.'); done(); }
+      catch (e) { open.disabled = false; toast('Parola yanlış.'); }
+    } }, 'Ekran görüntülerini aç');
+    return h('section', { class: 'card stack fb-key', style: 'gap: 6px' },
+      h('h2', {}, 'Ekran görüntüsü anahtarı'),
+      h('p', { class: 'small muted' }, 'Velilerin gönderdiği ekran görüntüleri şifrelidir. Bu tarayıcıda görmek için parolanızı bir kez yazın.'),
+      pass, open);
+  }
+  const pass2 = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'Parola (yeniden)', placeholder: 'Parola (yeniden)' });
+  const pick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Anahtar dosyası' });
+  const pickBtn = h('button', { type: 'button', class: 'block', onclick: () => pick.click() }, 'Anahtar dosyasını seç');
+  pick.addEventListener('change', () => { pickBtn.textContent = pick.files[0] ? t('Anahtar dosyası seçildi ✓') : t('Anahtar dosyasını seç'); });
+  const save = h('button', { type: 'button', class: 'primary block', onclick: async () => {
+    if (!pick.files[0]) return toast('Önce anahtar dosyasını seçin.');
+    if (pass.value.length < 12) return toast('Parola en az 12 karakter olmalı.');
+    if (pass.value !== pass2.value) return toast('İki parola aynı değil.');
+    save.disabled = true;
+    try {
+      const text = await pick.files[0].text();
+      const jwk = JSON.parse(text);
+      if (jwk.n !== DESTEK_PUB.n || !jwk.d) throw new Error('destek_anahtar');
+      const w = await destekWrap(JSON.stringify(jwk), pass.value);
+      if ((await q(sb.rpc('support_key_set', { p_salt: w.salt, p_iv: w.iv, p_wrapped: w.wrapped, p_iterations: w.iterations, p_pub_n: jwk.n }))) !== true) throw new Error('yetki');
+      await destekKeyStore(jwk);
+      toast('Anahtar parolayla kilitlenip kaydedildi.');
+      done();
+    } catch (e) { save.disabled = false; toast(/destek_anahtar|JSON/.test(String(e.message || e)) ? 'Bu dosya ekran görüntülerinin anahtarı değil.' : 'Kaydedilemedi.'); }
+  } }, 'Parolayla kilitle ve kaydet');
+  return h('section', { class: 'card stack fb-key', style: 'gap: 6px' },
+    h('h2', {}, 'Ekran görüntüsü anahtarı'),
+    h('p', { class: 'small muted' }, 'Velilerin gönderdiği ekran görüntüleri şifrelidir. Bir kez kurun: bilgisayarınızdaki anahtar dosyasını seçin ve en az 12 karakterlik bir parola belirleyin. Anahtar parolanızla kilitlenip saklanır; sonra her cihazda yalnızca parolayı yazarsınız. Parolayı unutursanız anahtar dosyasıyla yeniden kurmanız gerekir.'),
+    pickBtn, pick, pass, pass2, save);
 }
 const FB_ACTIONS = [['', 'Karar verilmedi'], ['yapilacak', 'Değişiklik gerekiyor'], ['yapildi', 'Yapıldı'], ['yok', 'Gerek yok']];
 const fbWhen = (iso) => new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -6015,7 +6079,7 @@ async function viewFeedback() {
     if (m.images_deleted_at) return h('p', { class: 'small muted' }, 'Ekran görüntüsü silindi (soru cevaplandı).');
     if (!m.images || !m.images.length) return null;
     if (!admin) return h('p', { class: 'small muted' }, `📎 ${m.images.length} ekran görüntüsü eklendi (şifreli; yalnızca ekibimiz açabilir).`);
-    if (!privKey) return h('p', { class: 'small muted' }, `📎 ${m.images.length} ekran görüntüsü var. Görmek için aşağıdan anahtar dosyasını yükleyin.`);
+    if (!privKey) return h('p', { class: 'small muted' }, `📎 ${m.images.length} ekran görüntüsü var. Görmek için aşağıdaki kutudan anahtarı açın.`);
     const box = h('div', { class: 'row fb-imgs', style: 'gap: 6px; flex-wrap: wrap' });
     m.images.forEach(async (p) => {
       try {
@@ -6027,15 +6091,7 @@ async function viewFeedback() {
     });
     return box;
   };
-  // Yönetici özel anahtar dosyasını (.secrets/destek-ozel-anahtar.json) bu tarayıcıya bir kez yükler.
-  const keyPick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Anahtar dosyasını yükle' });
-  keyPick.addEventListener('change', async () => {
-    try { await destekKeySave(keyPick.files[0]); toast('Anahtar yüklendi.'); viewFeedback(); }
-    catch (e) { toast('Bu dosya ekran görüntülerinin anahtarı değil.'); }
-  });
-  const keyBox = admin && !privKey && rows.some((m) => m.images && m.images.length) ? h('section', { class: 'card stack', style: 'gap: 6px' },
-    h('p', { class: 'small muted' }, 'Ekran görüntüleri şifrelidir. Bu tarayıcıda görmek için anahtar dosyasını bir kez yükleyin; dosya tarayıcıdan dışarı çıkmaz.'),
-    h('button', { type: 'button', class: 'block', onclick: () => keyPick.click() }, 'Anahtar dosyasını yükle'), keyPick) : null;
+  const keyBox = admin && !privKey && rows.some((m) => m.images && m.images.length) ? await destekKeyCard(() => viewFeedback()) : null;
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('p', { class: 'label' }, admin ? 'Geri bildirim' : 'Bize yazın'),
@@ -6177,6 +6233,7 @@ async function feedbackInbox() {
         h('span', { class: 'small own-text' }, [FB_CATS[x.category] && t(FB_CATS[x.category]), x.text].filter(Boolean).join(' · ')),
         h('span', { class: 'small muted own-text' }, ` · ${x.name} · ${fbWhen(x.created_at)}`)))) : null,
     reportedBox,
+    await destekKeyCard(() => feedbackInbox()),
     inviteBox,
     bookBox,
     h('h2', {}, 'Geri bildirimler'),
