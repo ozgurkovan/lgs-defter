@@ -7345,7 +7345,9 @@ if (payBack && window.top !== window.self) {
   try { window.top.location.replace(location.href); } catch (e) { /* başka kökenin içindeyiz: dokunulmaz */ }
 } else if (payBack) {
   history.replaceState(history.state, '', location.pathname + location.hash);
-  setTimeout(() => payReturned(payBack), 0);
+  // plan.js bu dosyadan sonra yüklenir: sayfa hazır olmadan çağrılmaz (2026-12-24, deneme ödemesinde bulundu)
+  const payRun = () => payReturned(payBack);
+  if (document.readyState === 'complete') payRun(); else window.addEventListener('load', payRun);
 }
 
 // Kendini güncellemeden gelinmişse adresteki ?v= temizlenir (giriş bağlantılarının #... kısmına dokunulmaz).
