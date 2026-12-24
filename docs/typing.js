@@ -12,7 +12,8 @@
 // Profil yüklenince değişebileceği için yüklenirken değil, her çizimde okunur. 'en'de ABD klavyesi (US QWERTY), İngilizce
 // dersler (ayrı ders kimlikleriyle; Türkçe derslerin ilerlemesine karışmaz) ve İngilizce ses. trEn: dile göre yazı.
 const tLang = () => (typeof LANG === 'string' ? LANG : 'tr');
-const trEn = (tr, en) => (tLang() === 'en' ? en : tr);
+// Fransızcada yazının İngilizcesi sözlükten çevrilir (i18n.js, tFromEn): kod iki dilde yazılır, üçüncüsü sözlükte durur.
+const trEn = (tr, en) => (tLang() === 'en' ? en : tLang() === 'fr' ? tFromEn(en) : tr);
 
 // Türkçe Q klavyede harfin tuşu (KeyboardEvent.code). ı I tuşunda, i İ tuşunda; Ş, İ, Ğ, Ü, Ö, Ç ve nokta kendi
 // yerlerinde.
@@ -22,7 +23,12 @@ for (const c of 'abcdefghjklmnopqrstuvwxyz') TQ_KEY[c] = 'Key' + c.toUpperCase()
 const US_KEY = { ' ': 'Space', '.': 'Period', ',': 'Comma', ';': 'Semicolon', "'": 'Quote', '/': 'Slash', '[': 'BracketLeft',
   ']': 'BracketRight', '\\': 'Backslash', '`': 'Backquote', '-': 'Minus', '=': 'Equal' };
 for (const c of 'abcdefghijklmnopqrstuvwxyz') US_KEY[c] = 'Key' + c.toUpperCase();
-const keyMap = (lang = tLang()) => (lang === 'en' ? US_KEY : TQ_KEY);
+// Fransız klavyesi (AZERTY): A ile Q, Z ile W yer değiştirir, M sağ serçede; é è ç à sayı sırasında Shift'siz yazılır. Nokta
+// Shift ister, bu yüzden derslerde yoktur.
+const FR_KEY = { ' ': 'Space', ',': 'KeyM', ';': 'Comma', ':': 'Period', '!': 'Slash', 'm': 'Semicolon', 'ù': 'Quote', 'a': 'KeyQ', 'q': 'KeyA', 'z': 'KeyW', 'w': 'KeyZ',
+  'é': 'Digit2', "'": 'Digit4', '-': 'Digit6', 'è': 'Digit7', 'ç': 'Digit9', 'à': 'Digit0' };
+for (const c of 'bcdefghijklnoprstuvxy') FR_KEY[c] = 'Key' + c.toUpperCase();
+const keyMap = (lang = tLang()) => (lang === 'en' ? US_KEY : lang === 'fr' ? FR_KEY : TQ_KEY);
 // Hangi parmak: 0–3 sol serçe, yüzük, orta, işaret; 4–7 sağ işaret, orta, yüzük, serçe; 8 başparmaklar.
 const FINGER_NAMES = ['sol serçe parmağın', 'sol yüzük parmağın', 'sol orta parmağın', 'sol işaret parmağın',
   'sağ işaret parmağın', 'sağ orta parmağın', 'sağ yüzük parmağın', 'sağ serçe parmağın', 'başparmağın'];
@@ -44,7 +50,7 @@ for (const [f, codes] of [
 // Basılan tuş bu harf mi: önce tuşun yeri (kod; dile göre Türkçe Q ya da ABD klavyesi), bilinmeyen tuşta yazdığı harf.
 // ABD klavyesinde I tuşu i'dir (Türkçe Q'da ı).
 const typedIs = (e, ch, map = keyMap()) => (e.code && FINGER_OF[e.code] != null && map[ch] ? e.code === map[ch]
-  : (map === US_KEY ? (e.key || '').toLowerCase() : (e.key || '').toLocaleLowerCase('tr')) === ch);
+  : (map === TQ_KEY ? (e.key || '').toLocaleLowerCase('tr') : (e.key || '').toLowerCase()) === ch);
 
 // Dersler. keys: o derste öğrenilen harfler; drills: tuş alıştırmaları; words: yalnızca o ana kadar öğrenilen
 // harflerle kelimeler; lines: hazır cümleler. Satırlar her seferinde yeniden dizilir, tekrar eden ders aynı gelmez.
@@ -101,7 +107,7 @@ const TYPING_LESSONS = [
 const TYPING_STAGES_EN = ['Home row', 'Top row', 'Bottom row', 'Words and sentences'];
 const TYPING_LESSONS_EN = [
   { id: 'en-fj', stage: 0, keys: 'fj', title: 'F and J', drills: ['fff', 'jjj', 'fj', 'jf', 'ffjj', 'jjff', 'fjf', 'jfj', 'fjfj'] },
-  { id: 'en-dk', stage: 0, keys: 'dk', title: 'D and K', drills: ['ddd', 'kkk', 'dk', 'kd', 'dkd', 'kdk', 'fdf', 'jkj', 'fdjk', 'kjdf'] },
+  { id: 'en-dk', stage: 0, keys: 'dk', title: 'D and K', drills: ['ddd', 'kk', 'dk', 'kd', 'dkd', 'kdk', 'fdf', 'jkj', 'fdjk', 'kjdf'] },
   { id: 'en-sl', stage: 0, keys: 'sl', title: 'S and L', drills: ['sss', 'lll', 'sl', 'ls', 'sls', 'lsl', 'sdf', 'lkj', 'fds', 'jkl', 'sdfjkl'] },
   { id: 'en-a', stage: 0, keys: 'a;', title: 'A and semicolon', drills: ['a;a;', 'aaa', ';;;', 'a;a', ';a;', 'l;l;', 'asdf', 'jkl;', 'fdsa', ';lkj'],
     words: ['as', 'ad', 'add', 'ads', 'all', 'ask', 'asks', 'dad', 'dads', 'sad', 'lad', 'lads', 'fall', 'falls', 'flask', 'salad', 'salads', 'salsa', 'alas', 'alfalfa'] },
@@ -143,8 +149,68 @@ const TYPING_LESSONS_EN = [
     words: ['school', 'teacher', 'class', 'pencil', 'eraser', 'paper', 'book', 'desk', 'chair', 'table', 'door', 'window', 'house', 'room', 'kitchen', 'garden',
       'family', 'friend', 'brother', 'sister', 'mother', 'father', 'lunch', 'dinner', 'breakfast', 'homework', 'computer', 'keyboard', 'screen', 'music'] },
 ];
-const typingLessons = (lang = tLang()) => (lang === 'en' ? TYPING_LESSONS_EN : TYPING_LESSONS);
-const typingStages = (lang = tLang()) => (lang === 'en' ? TYPING_STAGES_EN : TYPING_STAGES);
+// Fransız dersleri (LANG 'fr'): aynı aşamalar AZERTY klavyede; ev sırası Q S D F J K L M. Kimlikler "fr-" ile başlar.
+// Yalnızca Shift'siz yazılan harfler: a–z, é è ç à, boşluk ve virgül. Büyük harf, nokta, kesme işareti, tire, ê î ô ë ve œ
+// yok; kelimeler 1990 yazımıyla. Orta sırada ünlü olmadığı için ilk derslerde kelime yok.
+const TYPING_STAGES_FR = ['Rangée du milieu', 'Rangée du haut', 'Rangée du bas', 'Mots et phrases'];
+const TYPING_LESSONS_FR = [
+  { id: 'fr-fj', stage: 0, keys: 'fj', title: 'F et J', drills: ['fff', 'jjj', 'fj', 'jf', 'ffjj', 'jjff', 'fjf', 'jfj', 'fjfj'] },
+  { id: 'fr-dk', stage: 0, keys: 'dk', title: 'D et K', drills: ['ddd', 'dk', 'kd', 'ddkk', 'dkd', 'kdk', 'fdf', 'jkj', 'fdjk', 'kjdf'] },
+  { id: 'fr-sl', stage: 0, keys: 'sl', title: 'S et L', drills: ['sss', 'lll', 'sl', 'ls', 'sls', 'lsl', 'sdf', 'lkj', 'fds', 'jkl', 'sdfjkl'] },
+  { id: 'fr-qm', stage: 0, keys: 'qm', title: 'Q et M', drills: ['qqq', 'mmm', 'qm', 'mq', 'qmq', 'mqm', 'qsdf', 'mlkj', 'fdsq', 'jklm'] },
+  { id: 'fr-gh', stage: 0, keys: 'gh', title: 'G et H', drills: ['fgf', 'jhj', 'gh', 'hg', 'fgjh', 'ggg', 'hhh', 'ghg', 'qsdfg', 'mlkjh'] },
+  { id: 'fr-ei', stage: 1, keys: 'ei', title: 'E et I', drills: ['ded', 'kik', 'eee', 'iii', 'de', 'ki', 'dei', 'kie', 'deki'],
+    words: ['le', 'les', 'de', 'des', 'je', 'me', 'mes', 'se', 'ses', 'si', 'il', 'ils', 'elle', 'elles', 'sel', 'gel', 'miel', 'mie', 'fil', 'film', 'fille', 'filles', 'mille',
+      'lime', 'demi', 'ski', 'skis', 'selle', 'lisse', 'glisse', 'semelle', 'seigle'] },
+  { id: 'fr-ru', stage: 1, keys: 'ru', title: 'R et U', drills: ['frf', 'juj', 'ru', 'ur', 'rrr', 'uuu', 'fru', 'jur', 'ruru'],
+    words: ['rue', 'mur', 'sur', 'dur', 'jeu', 'feu', 'lui', 'leur', 'lieu', 'rire', 'lire', 'dire', 'hier', 'grue', 'gris', 'seul', 'ruse', 'huile', 'guide', 'fleur', 'merle', 'jeudi',
+      'rhume', 'milieu', 'figure', 'feuille', 'refuge', 'griffe'] },
+  { id: 'fr-ty', stage: 1, keys: 'ty', title: 'T et Y', drills: ['ftf', 'jyj', 'ty', 'yt', 'ttt', 'yyy', 'fty', 'jyt'],
+    words: ['tu', 'te', 'tes', 'et', 'est', 'lit', 'huit', 'tutu', 'tigre', 'titre', 'litre', 'lutte', 'juste', 'style', 'jury', 'mythe', 'rythme', 'fruit', 'terre', 'lettre', 'mettre',
+      'tresse', 'triste', 'truite', 'filet', 'muguet', 'huitre', 'sifflet'] },
+  { id: 'fr-zo', stage: 1, keys: 'zo', title: 'Z et O', drills: ['szs', 'lol', 'zzz', 'ooo', 'zo', 'oz', 'zoz', 'szo', 'loz'],
+    words: ['zoo', 'zut', 'riz', 'quiz', 'mot', 'sol', 'roi', 'moi', 'toi', 'toit', 'jour', 'joue', 'roue', 'trou', 'rose', 'soir', 'moto', 'loto', 'gros', 'kilo', 'zeste', 'douze',
+      'treize', 'seize', 'souris', 'tortue', 'sourire', 'dormir', 'horloge', 'gorille', 'mouette', 'grotte'] },
+  { id: 'fr-ap', stage: 1, keys: 'ap', title: 'A et P', drills: ['qaq', 'mpm', 'aaa', 'ppp', 'ap', 'pa', 'qap', 'mpa', 'papa'],
+    words: ['papa', 'ami', 'pie', 'loup', 'pied', 'page', 'gare', 'poule', 'pomme', 'patte', 'plage', 'plume', 'pluie', 'tapis', 'soupe', 'porte', 'jupe', 'mardi', 'samedi', 'aout',
+      'pizza', 'petit', 'repas', 'papier', 'rapide', 'salade', 'pirate', 'quatre', 'photo', 'gazelle', 'girafe', 'guitare', 'parapluie', 'hippopotame'] },
+  { id: 'fr-e-accents', stage: 1, keys: 'éè', title: 'é et è', drills: ['sés', 'jèj', 'ééé', 'èèè', 'éè', 'èé', 'zéz', 'jèé', 'ézé'],
+    words: ['été', 'thé', 'fée', 'idée', 'épée', 'télé', 'très', 'près', 'après', 'père', 'mère', 'frère', 'règle', 'siège', 'métro', 'musée', 'fusée', 'marée', 'purée', 'poupée', 'étoile',
+      'étage', 'lézard', 'désert', 'épaule', 'modèle', 'fidèle', 'lumière', 'matière', 'réglisse', 'kilomètre'] },
+  { id: 'fr-a-cedille', stage: 1, keys: 'àç', title: 'à et ç', drills: ['màm', 'lçl', 'ààà', 'ççç', 'àç', 'çà', 'pàp', 'oço', 'lçà'],
+    words: ['ça', 'là', 'déjà', 'reçu', 'reçus', 'déçu', 'reçoit', 'aperçu', 'aperçoit', 'façade', 'glaçage', 'par là', 'à midi', 'à toi', 'à pied', 'à jeudi', 'à droite', 'à la gare', 'à la plage', 'ça suffit'] },
+  { id: 'fr-vn', stage: 2, keys: 'vn', title: 'V et N', drills: ['fvf', 'jnj', 'vn', 'nv', 'vvv', 'nnn', 'fvn', 'jnv'],
+    words: ['un', 'non', 'nez', 'nid', 'vent', 'vélo', 'ville', 'livre', 'neige', 'lune', 'lion', 'lapin', 'sapin', 'train', 'avion', 'maman', 'genou', 'hiver', 'vague', 'savon', 'maison',
+      'jardin', 'renard', 'élève', 'leçon', 'garçon', 'enfant', 'violon', 'navire', 'rivière', 'voiture', 'vanille', 'semaine', 'souvent', 'français', 'montagne', 'printemps'] },
+  { id: 'fr-cb', stage: 2, keys: 'cb', title: 'C et B', drills: ['dcd', 'fbf', 'ccc', 'bbb', 'cb', 'bc', 'dcb', 'fbc'],
+    words: ['bol', 'bus', 'sac', 'cube', 'chat', 'chien', 'biche', 'vache', 'balle', 'ballon', 'bateau', 'bébé', 'école', 'crabe', 'cabane', 'banane', 'canard', 'cahier', 'cerise', 'bonbon',
+      'bonjour', 'brebis', 'zèbre', 'abeille', 'branche', 'cartable', 'chocolat', 'escargot', 'crocodile', 'coccinelle', 'bibliothèque'] },
+  { id: 'fr-x', stage: 2, keys: 'x,', title: 'X et la virgule', drills: ['sxs', 'j,j', 'xxx', ',,,', 'x,', ',x', 'sxj', 'n,n'],
+    words: ['six', 'dix', 'deux', 'yeux', 'jeux', 'noix', 'voix', 'choix', 'prix', 'taxi', 'lynx', 'texte', 'index', 'exact', 'genoux', 'joyeux', 'cheveux', 'animaux', 'chevaux', 'explorer',
+      'exercice', 'saxophone', 'xylophone', 'un, deux', 'oui, merci', 'rouge, bleu', 'chat, chien'] },
+  { id: 'fr-w', stage: 2, keys: 'w', title: 'W', drills: ['qwq', 'www', 'wqw', 'wa', 'wi', 'wo', 'aqw', 'wxc'],
+    words: ['web', 'wok', 'watt', 'show', 'kiwi', 'kiwis', 'waouh', 'wagon', 'wagons', 'crawl', 'clown', 'clowns', 'wapiti', 'tramway', 'bowling', 'western', 'weekend', 'sandwich', 'interview'] },
+  { id: 'fr-animaux', stage: 3, title: 'Les animaux',
+    words: ['chat', 'chien', 'lapin', 'souris', 'cheval', 'vache', 'cochon', 'mouton', 'poule', 'canard', 'oie', 'renard', 'loup', 'ours', 'cerf', 'lion', 'tigre', 'zèbre', 'girafe', 'éléphant',
+      'singe', 'panda', 'koala', 'kangourou', 'dauphin', 'baleine', 'requin', 'pieuvre', 'pingouin', 'tortue', 'grenouille', 'serpent', 'hibou', 'aigle', 'papillon', 'abeille', 'fourmi', 'escargot'] },
+  { id: 'fr-couleurs', stage: 3, title: 'Couleurs et nombres',
+    words: ['rouge', 'bleu', 'vert', 'jaune', 'orange', 'violet', 'rose', 'noir', 'blanc', 'gris', 'marron', 'beige', 'turquoise', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit',
+      'neuf', 'dix', 'onze', 'douze', 'quinze', 'vingt', 'trente', 'cent', 'mille'] },
+  { id: 'fr-maison', stage: 3, title: 'École et maison',
+    words: ['école', 'classe', 'cahier', 'livre', 'stylo', 'crayon', 'gomme', 'règle', 'trousse', 'cartable', 'tableau', 'papier', 'leçon', 'dictée', 'cantine', 'copain', 'copine', 'maison',
+      'porte', 'cuisine', 'salon', 'chambre', 'jardin', 'table', 'chaise', 'lampe', 'famille', 'frère', 'père', 'mère', 'clavier', 'musique'] },
+  { id: 'fr-phrases1', stage: 3, title: 'Phrases',
+    lines: ['le chat dort sur le canapé', 'papa prépare une bonne tarte', 'maman me raconte une histoire', 'la balle roule sous la table',
+      'un oiseau chante dans le jardin', 'la mer est calme, il fait chaud', 'la pomme est rouge et sucrée', 'il pleut, je prends mon parapluie'] },
+  { id: 'fr-phrases2', stage: 3, title: 'Phrases plus longues',
+    lines: ['demain, nous irons à la piscine', 'après la classe, je fais du vélo', 'chaque jour, un nouveau mot', 'je tape avec mes dix doigts',
+      'mon héros gagne une étoile dorée', 'le train traverse la montagne', 'ma leçon est déjà terminée', 'je lis un livre avant de dormir'] },
+  { id: 'fr-anglais', stage: 3, title: 'Mots anglais',
+    words: ['cat', 'dog', 'bird', 'fish', 'red', 'blue', 'green', 'yellow', 'apple', 'book', 'pen', 'hello', 'yes', 'no', 'one', 'two', 'three',
+      'mother', 'father', 'sun', 'moon', 'star', 'water', 'milk', 'box', 'six', 'queen', 'happy', 'school', 'friend'] },
+];
+const typingLessons = (lang = tLang()) => (lang === 'en' ? TYPING_LESSONS_EN : lang === 'fr' ? TYPING_LESSONS_FR : TYPING_LESSONS);
+const typingStages = (lang = tLang()) => (lang === 'en' ? TYPING_STAGES_EN : lang === 'fr' ? TYPING_STAGES_FR : TYPING_STAGES);
 const pickOne = (list, rnd) => list[Math.floor(rnd() * list.length)];
 // "asas asas asas" gibi: bir alıştırma tekrar tekrar (ilk satırda dersin ilk alıştırması); karışık satırda ikişer
 // ikişer iki alıştırma.
@@ -196,7 +262,7 @@ function typingStars(chars, errors) {
 // yıldızlı) bittiği her gün 5 altın daha. Türkçe ve ABD dersleri ayrı kimliklerle birlikte sayılır (kazanılan yıldız
 // kaybolmaz; hangi derslerin açık olduğuna dilin dersleri bakar: typingOpen, typingNext).
 function typingStats(results, goal) {
-  const ids = new Set([...TYPING_LESSONS, ...TYPING_LESSONS_EN].map((l) => l.id));
+  const ids = new Set([...TYPING_LESSONS, ...TYPING_LESSONS_EN, ...TYPING_LESSONS_FR].map((l) => l.id));
   const best = {}, days = {};
   for (const r of results) {
     if (!ids.has(r.lesson)) continue;
@@ -230,8 +296,8 @@ function gameWords(best, lessons = typingLessons()) {
   const words = new Set(), drills = new Set();
   for (const l of lessons) {
     if (!(best[l.id] > 0)) break;
-    for (const w of l.words || []) if (/^[a-zçğıöşü]{2,}$/.test(w)) words.add(w);
-    for (const w of l.drills || []) if (/^[a-zçğıöşü]{2,}$/.test(w)) drills.add(w);
+    for (const w of l.words || []) if (/^[a-zçğıöşüéèàù]{2,}$/.test(w)) words.add(w);
+    for (const w of l.drills || []) if (/^[a-zçğıöşüéèàù]{2,}$/.test(w)) drills.add(w);
   }
   return words.size >= 12 ? [...words] : [...new Set([...words, ...drills])];
 }
@@ -345,6 +411,7 @@ const gameIceAim = (list, cols, roofs) => list.filter((w) => cols.includes(w.hou
 // Tuşun adı ekranda (klavyedeki yazısı) ve seste (Türkçe okunuşu). ABD klavyesinde boşluk "space", harflerin büyüğü
 // İngilizce (i'nin büyüğü I).
 const keyName = (ch) => (tLang() === 'en' ? (ch === ' ' ? 'space' : ch.toUpperCase())
+  : tLang() === 'fr' ? (ch === ' ' ? 'Espace' : /[éèçàù]/.test(ch) ? ch : ch.toUpperCase()) // aksanlı tuşlarda klavyede küçük harf yazar
   : ch === ' ' ? 'boşluk' : ch === 'i' ? 'İ' : ch === 'ı' ? 'I' : ch.toLocaleUpperCase('tr'));
 // "D'ye bas", "A'ya bas", "boşluğa bas": harfin okunuşuna göre ek.
 const KEY_TO = { 'a': 'ya', 'ı': 'ya', 'o': 'ya', 'u': 'ya', 'e': 'ye', 'i': 'ye', 'ö': 'ye', 'ü': 'ye', 'w': 'ya', 'x': 'e' };
@@ -352,11 +419,14 @@ const keyTo = (ch) => ({ ' ': 'boşluğa', '.': 'noktaya', ',': 'virgüle' })[ch
 const KEY_SAY = { ' ': 'boşluk', '.': 'nokta', ',': 'virgül', 'ğ': 'yumuşak ge', 'q': 'kü', 'w': 'dabılyu', 'x': 'iks' };
 // İngilizce okunuşu: noktalama adıyla, harf büyük yazılır (ses tek harfi adıyla okusun: "A").
 const KEY_SAY_EN = { ' ': 'space', '.': 'period', ',': 'comma', ';': 'semicolon', "'": 'apostrophe', '/': 'slash' };
-const keySay = (ch) => (tLang() === 'en' ? KEY_SAY_EN[ch] || ch.toUpperCase() : KEY_SAY[ch] || (/[aeıioöuü]/.test(ch) ? ch : ch + 'e'));
+const KEY_SAY_FR = { ' ': 'espace', '.': 'point', ',': 'virgule', ';': 'point-virgule', ':': 'deux-points', '!': 'point d’exclamation', "'": 'apostrophe', '-': 'tiret',
+  'é': 'e accent aigu', 'è': 'e accent grave', 'à': 'a accent grave', 'ù': 'u accent grave', 'ç': 'c cédille' };
+const keySay = (ch) => (tLang() === 'fr' ? KEY_SAY_FR[ch] || ch.toUpperCase() : tLang() === 'en' ? KEY_SAY_EN[ch] || ch.toUpperCase() : KEY_SAY[ch] || (/[aeıioöuü]/.test(ch) ? ch : ch + 'e'));
 // Dersin dilindeki ses: Türkçe ya da İngilizce (önce ABD İngilizcesi).
 const sayVoice = () => {
   const voices = window.speechSynthesis?.getVoices() || [];
-  return (tLang() === 'en' ? voices.find((v) => /^en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang))
+  return (tLang() === 'fr' ? voices.find((v) => /^fr[-_]FR/i.test(v.lang)) || voices.find((v) => /^fr/i.test(v.lang))
+    : tLang() === 'en' ? voices.find((v) => /^en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang))
     : voices.find((v) => /^tr/i.test(v.lang))) || null;
 };
 window.speechSynthesis?.getVoices(); // sesler geç yüklenir; ilk derste hazır olsun
@@ -408,6 +478,19 @@ const US_ROWS = [
   [['ControlLeft', 'Ctrl', 1.25], ['MetaLeft', '', 1.25], ['AltLeft', 'Alt', 1.25], ['Space', 'space', 6.25], ['AltRight', 'Alt', 1.25],
     ['MetaRight', '', 1.25], ['ContextMenu', '', 1.25], ['ControlRight', 'Ctrl', 1.25]],
 ];
+// Fransız klavyesinin (AZERTY, ISO) tuşları.
+const FR_ROWS = [
+  [['Backquote', '²'], ['Digit1', '&'], ['Digit2', 'é'], ['Digit3', '"'], ['Digit4', "'"], ['Digit5', '('], ['Digit6', '-'], ['Digit7', 'è'],
+    ['Digit8', '_'], ['Digit9', 'ç'], ['Digit0', 'à'], ['Minus', ')'], ['Equal', '='], ['Backspace', '⌫', 2]],
+  [['Tab', 'Tab', 1.5], ['KeyQ', 'A'], ['KeyW', 'Z'], ['KeyE', 'E'], ['KeyR', 'R'], ['KeyT', 'T'], ['KeyY', 'Y'], ['KeyU', 'U'], ['KeyI', 'I'],
+    ['KeyO', 'O'], ['KeyP', 'P'], ['BracketLeft', '^'], ['BracketRight', '$'], ['Enter', '⏎', 1.5]],
+  [['CapsLock', '⇪', 1.75], ['KeyA', 'Q'], ['KeyS', 'S'], ['KeyD', 'D'], ['KeyF', 'F'], ['KeyG', 'G'], ['KeyH', 'H'], ['KeyJ', 'J'],
+    ['KeyK', 'K'], ['KeyL', 'L'], ['Semicolon', 'M'], ['Quote', 'ù'], ['Backslash', '*'], ['EnterB', '', 1.25]],
+  [['ShiftLeft', '⇧', 1.25], ['IntlBackslash', '<'], ['KeyZ', 'W'], ['KeyX', 'X'], ['KeyC', 'C'], ['KeyV', 'V'], ['KeyB', 'B'], ['KeyN', 'N'],
+    ['KeyM', ','], ['Comma', ';'], ['Period', ':'], ['Slash', '!'], ['ShiftRight', '⇧', 2.75]],
+  [['ControlLeft', 'Ctrl', 1.25], ['MetaLeft', '', 1.25], ['AltLeft', 'Alt', 1.25], ['Space', 'espace', 6.25], ['AltRight', 'Alt Gr', 1.25],
+    ['MetaRight', '', 1.25], ['ContextMenu', '', 1.25], ['ControlRight', 'Ctrl', 1.25]],
+];
 const KB = { u: 44, gap: 4, pad: 8, top: 34 }; // tuş birimi, aralık, kenar; üstte ⌫ okunun yeri
 const KB_KEY = KB.u - KB.gap, KB_W = 15 * KB.u + 2 * KB.pad - KB.gap, KB_H = KB.top + 5 * KB.u + 86;
 const FINGER_COLOR = ['#9B6BFF', '#3D8BFF', '#21A86A', '#F28C00', '#F28C00', '#21A86A', '#3D8BFF', '#9B6BFF', '#7D8799'];
@@ -432,7 +515,7 @@ function keyboardView() {
   };
   const svg = mk('svg', { viewBox: `0 0 ${KB_W} ${KB_H}`, class: 'kb', 'aria-hidden': 'true' });
   const keys = {};
-  const rows = tLang() === 'en' ? US_ROWS : TQ_ROWS, iso = rows === TQ_ROWS; // ISO'da Enter iki sıraya yayılır
+  const rows = tLang() === 'en' ? US_ROWS : tLang() === 'fr' ? FR_ROWS : TQ_ROWS, iso = rows !== US_ROWS; // ISO'da Enter iki sıraya yayılır
   rows.forEach((row, r) => {
     let at = 0;
     for (const [code, label, w = 1] of row) {
@@ -1395,7 +1478,7 @@ function typingBox() {
     if (!rows.length) return;
     const stats = typingStats(rows, typingPerDay(state.student));
     // Çocuğun dersleri: son dersi ABD dersiyse ABD dersleri (ABD öğrencisi), değilse Türkçe dersler.
-    const last = rows[0], lessons = TYPING_LESSONS_EN.some((l) => l.id === last.lesson) ? TYPING_LESSONS_EN : TYPING_LESSONS;
+    const last = rows[0], lessons = [TYPING_LESSONS_EN, TYPING_LESSONS_FR].find((list) => list.some((l) => l.id === last.lesson)) || TYPING_LESSONS;
     const lesson = lessons.find((l) => l.id === last.lesson);
     const week = rows.filter((r) => r.created_at >= addDays(localDate(), -6) + 'T00:00:00');
     const miss = {};

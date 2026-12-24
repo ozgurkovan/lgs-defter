@@ -144,7 +144,181 @@ function planUnlockButton(info, after) {
       if (after) after();
     } catch (e) { btn.disabled = false; toast('İstek gönderilemedi: ' + (e.message || e)); }
   } }, `Kilidi aç · ${PLAN_PRICE}`);
+  // Ödeme açıksa (fiyat satışta) aynı düğme satın alma sayfasını açar; değilse yukarıdaki istek yolu kalır.
+  planOffer().then((offer) => {
+    if (!planOfferOpen(offer) || !btn.isConnected) return;
+    btn.replaceWith(h('button', { class: 'primary block quota-unlock', onclick: () => go('odeme') },
+      planEnded(offer) ? `Yenile · ${planPriceLine(offer)}` : `Kilidi aç · ${planPriceLine(offer)}`));
+  });
   return btn;
+}
+
+/* Ödeme (velinin kararı, 2026-12-23): PayTR ile; otomatik yenileme yok, veli süre satın alır ve düğmeyle yeniler. Süre
+   bitince "Premium bitti" denir ve bedava planın sınırları devreye girer. Bitmeden ya da bittikten sonraki 30 gün içinde
+   yenileyen %10 indirimli öder. Fiyatlar ve indirim hakkı veritabanından gelir (supabase/payments.sql, payment_offer);
+   okunamazsa ya da satışta fiyat yoksa ödeme kapalı sayılır ve eski "isteğimi gönder" yolu çalışır. Kart bilgisi
+   uygulamaya gelmez: PayTR'nin sayfasında girilir. Çocuğa hiçbiri gösterilmez. */
+// Ödeme öncesi gösterilen ön bilgilendirmenin sürümü (hukuk/ON-BILGILENDIRME-FORMU.md); onayla birlikte siparişe yazılır.
+const PAY_TERMS_VERSION = '2026-12-23';
+// Satıcı bilgileri. Telefon ve genel e-posta belirlenince buraya eklenir (boş satır gösterilmez).
+const PAY_SELLER = ['Cell Solutions Yazılım Bilişim İnşaat İthalat İhracat Sanayi ve Ticaret Limited Şirketi (Telafio)',
+  'Sırakapılar Mah. Hastane Cad. No:31 D:8 Merkezefendi / Denizli', 'MERSİS no: 0205098328100001', 'KEP: cellsolutions@hs01.kep.tr', '', ''];
+const planTL = (kurus) => `${(kurus / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} TL`;
+const planOfferOpen = (offer) => !!(offer && Array.isArray(offer.prices) && offer.prices.length);
+// Ödemeyle açılmış abonelik bitmiş mi (hiç almamış veli için false).
+const planEnded = (offer) => !!(offer && offer.ends_at && new Date(offer.ends_at) <= new Date());
+const planDateOf = (iso) => fmtDate(localDate(new Date(iso)));
+function planPriceLine(offer) {
+  const p = offer.prices.find((x) => x.months === 1) || offer.prices[0];
+  return p.months === 1 ? `ayda ${planTL(p.amount_kurus)}` : `${p.months} ay ${planTL(p.amount_kurus)}`;
+}
+async function planOffer(force = false) {
+  const c = state.payOffer;
+  if (!force && c && c.by === state.user?.id && Date.now() - c.at < 60000) return c.offer;
+  let offer = null;
+  try {
+    const { data, error } = await sb.rpc('payment_offer');
+    offer = error || !data || typeof data !== 'object' ? null : data;
+  } catch (e) { offer = null; }
+  state.payOffer = { by: state.user?.id, at: Date.now(), offer };
+  return offer;
+}
+// Plan kartındaki durum satırları: ne zamana kadar açık, bitti mi, indirim ne zamana kadar.
+function planTermLines(offer, info) {
+  if (!offer || !offer.ends_at || info.gift) return [];
+  const out = [];
+  if (!planEnded(offer)) {
+    const days = Math.ceil((new Date(offer.ends_at) - new Date()) / 86400000);
+    out.push(h('p', { class: 'small' }, days <= 7 ? `Premium ${planDateOf(offer.ends_at)} günü bitiyor.` : `Premium ${planDateOf(offer.ends_at)} gününe kadar açık.`));
+    out.push(h('p', { class: 'small muted' }, 'Otomatik yenileme yok: süre bitince kartınızdan para çekilmez, bedava plana geçilir. Bitmeden yenilerseniz %10 indirimli ödersiniz ve kalan günleriniz yanmaz.'));
+  } else {
+    out.push(h('p', { class: 'small' }, `Premium ${planDateOf(offer.ends_at)} günü bitti; bedava planın sınırları geçerli.`));
+    out.push(h('p', { class: 'small muted' }, offer.discount && offer.discount_until
+      ? `${planDateOf(offer.discount_until)} gününe kadar yenilerseniz %10 indirimli ödersiniz.`
+      : 'Yenileme indirimi süresi geçti; yeniden açarken tam fiyat geçerli.'));
+  }
+  return out;
+}
+
+async function payCall(body) {
+  const { data, error } = await sb.functions.invoke('odeme', { body });
+  if (error) {
+    let message = 'Ödeme başlatılamadı.';
+    try { message = (await error.context.json()).error || message; } catch (e) { /* yanıt okunamadı */ }
+    throw new Error(message);
+  }
+  return data;
+}
+
+// Velinin satın alma ve yenileme sayfası.
+async function viewPay() {
+  const parent = state.profile?.role === 'parent';
+  const [offer, info] = await Promise.all([parent ? planOffer(true) : null, planInfo(true)]);
+  const head = (title, sub) => h('header', { class: 'stack', style: 'gap: 4px' }, h('p', { class: 'label' }, 'Aile planı'), h('h1', {}, title), sub ? h('p', { class: 'muted' }, sub) : null);
+  if (!parent || info.gift || !planOfferOpen(offer)) {
+    render(head('Aile planı', null),
+      h('section', { class: 'card stack', style: 'gap: 8px' },
+        h('p', {}, !parent ? 'Bu sayfa yalnızca velide açılır.' : info.gift ? 'Hediye aboneliğiniz var; ödeme gerekmiyor.' : 'Ödeme şu an açık değil.'),
+        h('button', { class: 'block', onclick: goBack }, 'Geri dön')));
+    return;
+  }
+  const ended = planEnded(offer);
+  const renewing = !!offer.ends_at;
+  let chosen = offer.prices[0];
+  const payBtn = h('button', { class: 'primary block' }, '');
+  const priceNote = h('p', { class: 'small muted' }, '');
+  const paint = () => {
+    payBtn.textContent = `Ödemeye geç · ${planTL(chosen.amount_kurus)}`;
+    priceNote.textContent = offer.discount
+      ? `Yenileme fiyatı: ${planTL(chosen.list_kurus)} yerine ${planTL(chosen.amount_kurus)} (%10 indirim).`
+      : 'Süre bitmeden ya da bittikten sonraki 30 gün içinde yenileyenler %10 indirimli öder.';
+  };
+  const chips = offer.prices.map((p) => h('button', { class: 'chip', 'aria-pressed': String(p === chosen), onclick: (e) => {
+    chosen = p;
+    chips.forEach((c) => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
+    paint();
+    paintInfo();
+  } }, p.months === 12 ? `1 yıl · ${planTL(p.amount_kurus)}` : `${p.months} ay · ${planTL(p.amount_kurus)}`));
+  paint();
+  const name = h('input', { type: 'text', autocomplete: 'name', maxlength: 60 });
+  const address = h('textarea', { rows: 2, autocomplete: 'street-address', maxlength: 400 });
+  const phone = h('input', { type: 'tel', autocomplete: 'tel', maxlength: 20, placeholder: '05xx xxx xx xx' });
+  const frameBox = h('div', {});
+  // Ön bilgilendirme (Mesafeli Sözleşmeler Yönetmeliği): ödeme düğmesinden önce gösterilir; iki ayrı onay alınır.
+  // Seçilen süre ve tutar metnin içinde yazar, süre değişince yenilenir.
+  const infoDeal = h('p', { class: 'small' }, '');
+  const paintInfo = () => {
+    infoDeal.textContent = `Hizmet: Telafio aile planı, ${chosen.months === 12 ? '1 yıl' : `${chosen.months} ay`}. Toplam tutar: ${planTL(chosen.amount_kurus)}, bütün vergiler dahil. Tek çekim; başka ücret alınmaz.`;
+  };
+  paintInfo();
+  const okTerms = h('input', { type: 'checkbox', 'aria-label': 'Ön bilgilendirmeyi okudum, kabul ediyorum' });
+  const okNow = h('input', { type: 'checkbox', 'aria-label': 'Hizmet hemen başlasın, cayma hakkım yok' });
+  const infoBox = h('section', { class: 'card stack', style: 'gap: 8px' },
+    h('h3', {}, 'Ön bilgilendirme'),
+    h('p', { class: 'small muted' }, PAY_SELLER.filter(Boolean).join(' · ')),
+    infoDeal,
+    h('p', { class: 'small' }, 'Hizmet, ödeme onaylanır onaylanmaz elektronik ortamda açılır; size bir ürün gönderilmez. Geçerli süreniz varken yenilerseniz yeni süre eskisinin bittiği günden başlar.'),
+    h('p', { class: 'small' }, 'Otomatik yenileme yoktur: süre bitince kartınızdan para çekilmez, hesabınız ücretsiz plana geçer.'),
+    h('p', { class: 'small' }, 'Cayma hakkı: mesafeli sözleşmelerde kural olarak 14 gün içinde cayılabilir; ancak Mesafeli Sözleşmeler Yönetmeliği\'nin 15. maddesi uyarınca elektronik ortamda anında ifa edilen hizmetlerde cayma hakkı kullanılamaz. Aile planı ödemeyle birlikte hemen açılan bu türden bir hizmettir.'),
+    h('p', { class: 'small' }, 'İade: mükerrer ya da hatalı çekimde, ödeme alındığı hâlde plan açılamazsa ve hizmeti biz sona erdirirsek iade yapılır. Kullanılmayan süre için iade yapılmaz.'),
+    h('p', { class: 'small' }, 'Şikâyet: önce uygulamadaki "Bize yazın" bölümünden bize ulaşın. Anlaşamazsak Tüketici Hakem Heyeti\'ne ya da Tüketici Mahkemesi\'ne başvurabilirsiniz.'),
+    h('label', { class: 'row small pay-ok' }, okTerms, h('span', {}, 'Ön bilgilendirmeyi okudum; mesafeli satış sözleşmesini ve iade koşullarını kabul ediyorum.')),
+    h('label', { class: 'row small pay-ok' }, okNow, h('span', {}, 'Hizmetin hemen başlamasını istiyorum; bu nedenle cayma hakkımın bulunmadığını biliyorum.')));
+  const form = h('div', { class: 'stack', style: 'gap: 12px' },
+    h('section', { class: 'card stack', style: 'gap: 8px' },
+      h('h3', {}, 'Süre'), h('div', { class: 'chips' }, chips), priceNote,
+      h('p', { class: 'small muted' }, 'Otomatik yenileme yok: süre bitince kartınızdan para çekilmez. Plan ailedeki bütün çocuklar için geçerlidir.')),
+    h('section', { class: 'card stack', style: 'gap: 8px' },
+      h('h3', {}, 'Fatura bilgisi'),
+      h('label', { class: 'field' }, 'Ad soyad', name),
+      h('label', { class: 'field' }, 'Adres', address),
+      h('label', { class: 'field' }, 'Telefon', phone),
+      h('p', { class: 'small muted' }, 'Bu bilgiler fatura için alınır ve ödeme kuruluşu PayTR ile paylaşılır. Kart bilgileriniz Telafio\'ya gelmez; ödeme PayTR\'nin güvenli sayfasında yapılır.')),
+    infoBox,
+    payBtn);
+  payBtn.onclick = async () => {
+    if (name.value.trim().length < 3 || address.value.trim().length < 10 || phone.value.replace(/\D/g, '').length < 10) {
+      toast('Fatura için ad soyad, adres ve telefon gerekli.');
+      return;
+    }
+    if (!okTerms.checked || !okNow.checked) {
+      toast('Devam etmek için iki onay kutusunu da işaretleyin.');
+      infoBox.scrollIntoView({ block: 'center' });
+      return;
+    }
+    payBtn.disabled = true;
+    try {
+      const res = await payCall({ code: chosen.code, name: name.value, address: address.value, phone: phone.value, accept: true, terms: PAY_TERMS_VERSION, lang: typeof LANG === 'string' ? LANG : 'tr' });
+      if (!res || !res.token) throw new Error(res?.error === 'odeme-kapali' ? 'Ödeme şu an açık değil.' : 'Ödeme başlatılamadı.');
+      form.hidden = true;
+      frameBox.replaceChildren(
+        h('p', { class: 'small muted' }, `Ödenecek tutar: ${planTL(res.amount_kurus)}. Sayfa PayTR'ye aittir; ödeme bitince buraya dönersiniz.`),
+        h('iframe', { src: `https://www.paytr.com/odeme/guvenli/${encodeURIComponent(res.token)}`, title: 'PayTR ödeme sayfası', class: 'pay-frame' }));
+      window.scrollTo(0, 0);
+    } catch (e) { payBtn.disabled = false; toast(e.message || 'Ödeme başlatılamadı.'); }
+  };
+  render(
+    head(ended ? 'Premium\'u yenile' : renewing ? 'Süreyi uzat' : 'Aile planını aç',
+      ended ? `Premium ${planDateOf(offer.ends_at)} günü bitti.` : renewing ? `Premium ${planDateOf(offer.ends_at)} gününe kadar açık; yeni süre o günden başlar.` : 'Bütün çocuklarınızda günlük soru, deneme ve soru fotoğrafı sınırı kalkar.'),
+    form, frameBox);
+}
+
+/* Ödemeden dönüş: PayTR veliyi ?odeme=tamam ya da ?odeme=olmadi adresine yollar. Sonuç bu adresten anlaşılmaz (kimse
+   elle yazabilir); plan yalnızca PayTR'nin sunucuya gönderdiği bildirimle açılır. Burada yalnızca beklenir ve gösterilir. */
+async function payReturned(result) {
+  for (let i = 0; i < 40 && !state.profile; i++) await new Promise((r) => setTimeout(r, 250));
+  if (!state.profile || state.profile.role !== 'parent') return;
+  if (result !== 'tamam') { toast('Ödeme tamamlanmadı. Kartınızdan para çekilmedi; isterseniz yeniden deneyin.'); return; }
+  toast('Ödemeniz alınıyor…');
+  let open = false;
+  for (let i = 0; i < 10 && !open; i++) {
+    const offer = await planOffer(true);
+    open = !!(offer && offer.ends_at && new Date(offer.ends_at) > new Date());
+    if (!open) await new Promise((r) => setTimeout(r, 2500));
+  }
+  planForget();
+  toast(open ? 'Ödemeniz alındı, aile planı açık. Teşekkür ederiz.' : 'Ödeme onayı henüz gelmedi. Birkaç dakika içinde Ayarlar\'daki plan kartında görünür.');
+  go('settings', 'replace');
 }
 
 /* Açmadan önce veli çocuğun neyle karşılaşacağını bilsin (velinin isteği, 2026-11-22: "veliye bunları açmadan önce
@@ -161,7 +335,8 @@ function planPreview() {
   return h('details', { class: 'quota-preview' },
     h('summary', {}, 'Çocuğunuz neyle karşılaşacak?'),
     h('div', { class: 'stack', style: 'gap: 8px; margin-top: 8px' },
-      PLAN_PREVIEW.map(([title, text]) => h('div', {}, h('b', { class: 'small' }, title), h('p', { class: 'small muted' }, text))),
+      // Kelime kartları yalnızca Türkiye müfredatında var (wordsPerDay); başka ülkenin velisine tanıtılmaz.
+      PLAN_PREVIEW.filter(([title]) => title !== 'İngilizce kelime kartları' || isTrStudent(state.student)).map(([title, text]) => h('div', {}, h('b', { class: 'small' }, title), h('p', { class: 'small muted' }, text))),
       h('p', { class: 'small' }, 'Kelime kartları, klavye ve kahraman açıldıktan sonra da Günlük plan\'dan çocuk çocuk kapatılır. Çocuğa reklam ya da satın alma teklifi gösterilmez.')));
 }
 
@@ -192,13 +367,14 @@ function gamesSetting(p) {
 function planCard() {
   const box = h('section', { class: 'card stack quota-card', style: 'gap: 8px' }, h('p', { class: 'label' }, 'Plan'), h('p', { class: 'small muted' }, 'Yükleniyor…'));
   const paint = async (force) => {
-    const info = await planInfo(force);
+    const [info, offer] = await Promise.all([planInfo(force), planOffer(force)]);
     if (info.unknown) { box.hidden = true; return; }
     const kids = [];
     if (info.plan === 'free') {
-      kids.push(h('h2', {}, 'Bedava plan'),
+      kids.push(h('h2', {}, planEnded(offer) ? 'Premium bitti' : 'Bedava plan'),
+        ...planTermLines(offer, info),
         h('p', { class: 'small' }, `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme (sıraya girer, sıra gelince işlenir). Kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; ayarlarını Günlük plan'daki "Aile planında açılan ayarlar" bölümünden şimdiden yapabilirsiniz.`),
-        h('p', { class: 'small muted' }, `Aile planı ${PLAN_PRICE}, ailedeki bütün çocuklar için.`),
+        h('p', { class: 'small muted' }, `Aile planı ${planOfferOpen(offer) ? planPriceLine(offer) : PLAN_PRICE}, ailedeki bütün çocuklar için.`),
         planPreview(),
         planUnlockButton(info, () => paint(true)));
     } else if (info.gift) {
@@ -206,7 +382,9 @@ function planCard() {
     } else {
       kids.push(h('h2', {}, 'Aile planı'),
         h('p', { class: 'small' }, 'Soru ve deneme sınırı yok.'),
-        h('p', { class: 'small muted' }, `Bu ay ${state.student?.display_name || ''}: ${info.paper_month} kâğıt denemenin ${info.paper_used} tanesi, ${info.books_month} yeni kitabın ${info.books_used} tanesi yüklendi. Haklar her ayın 1'inde yenilenir.`));
+        h('p', { class: 'small muted' }, `Bu ay ${state.student?.display_name || ''}: ${info.paper_month} kâğıt denemenin ${info.paper_used} tanesi, ${info.books_month} yeni kitabın ${info.books_used} tanesi yüklendi. Haklar her ayın 1'inde yenilenir.`),
+        ...planTermLines(offer, info),
+        planOfferOpen(offer) && offer.ends_at ? h('button', { class: 'block', onclick: () => go('odeme') }, 'Süreyi uzat') : null);
     }
     box.replaceChildren(h('p', { class: 'label' }, 'Plan'), ...kids);
   };

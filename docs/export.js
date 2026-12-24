@@ -356,7 +356,7 @@ async function viewExport() {
   } }, '🖨️ Yazdır');
   const excelBtn = h('button', { class: 'export-excel', onclick: () => {
     try {
-      saveFile(exportWorkbook(current, withKey), `telafio-${LANG === 'en' ? 'questions' : 'sorular'}-${localDate()}.xlsx`,
+      saveFile(exportWorkbook(current, withKey), `telafio-${LANG === 'tr' ? 'sorular' : 'questions'}-${localDate()}.xlsx`,
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       toast('Excel dosyası indirildi.');
     } catch (e) { console.error(e); toast('Excel dosyası hazırlanamadı, tekrar dene.'); }

@@ -94,6 +94,8 @@ const armyOn = (p) => p?.hero_army ?? ((p?.grade ?? 8) <= 7);
 // Çocuğun ekranında açık mı: velinin ayarı ve plan (bedava planda kapalı; plan.js). Velinin ayar satırı armyOn'a bakar.
 const armyOpen = (p) => armyOn(p) && (typeof planHas !== 'function' || planHas('army', p));
 const armyUs = (p) => /^us/.test(p?.curriculum || '');
+// Göğüsteki bayrak. Fransa'da kollar ve rütbeler Türkiye'ninkilerin karşılığıdır (üç kol, on üç rütbe); adlarını dil katmanı yazar.
+const armyCountry = (p) => (armyUs(p) ? 'us' : p?.curriculum === 'fr' ? 'fr' : 'tr');
 const armyCorpsList = (p) => (armyUs(p) ? ARMY_CORPS_EN : ARMY_CORPS);
 const armyCorps = (id) => [...ARMY_CORPS, ...ARMY_CORPS_EN].find((c) => c.id === id) || null;
 // Rütbe sırası: 100'den önce -1, sonra 0–12.
@@ -108,7 +110,7 @@ function armyNext(points, corps) {
 function armyView(p, st) {
   if (!st) return undefined;
   const corps = armyCorps(st.corps) ? st.corps : null;
-  return { num: st.points, corps, rank: corps ? Math.max(0, armyRank(st.points)) : -1, country: armyUs(p) ? 'us' : 'tr',
+  return { num: st.points, corps, rank: corps ? Math.max(0, armyRank(st.points)) : -1, country: armyCountry(p),
     ribbons: ARMY_MEDALS.slice(0, armyMedals(st.points)).map((m) => m.ribbon) };
 }
 // Kahramanın sözü: numara, kol seçme zamanı ya da rütbe ve sıradaki rütbe.
@@ -163,7 +165,8 @@ function armyLine(st) {
   // Satır iki dilde kurulur (trEn): parçalı yazıyı İngilizce katman parça parça eşleştirince karıştırıyordu ("numara 47"
   // Türkçe harf taşımadığı için hiç çevrilmiyordu). Bugün artmadıysa o parça yok.
   const next = armyNext(st.points, st.corps), medals = armyMedals(st.points), n = st.points, left = armyPointsLeft(st);
-  const rank = c ? armyRankName(st.corps, armyRank(n)) : '', nextRank = next && c ? armyRankName(st.corps, next.rank) : '';
+  const local = (x) => (tLang() === 'fr' ? t(x) : x); // Fransızcada rütbe adı çevrilip satıra girer
+  const rank = c ? local(armyRankName(st.corps, armyRank(n))) : '', nextRank = next && c ? local(armyRankName(st.corps, next.rank)) : '';
   const tr = c ? [`🎖️ ${rank}`, `numara ${n}`, today ? `bugün +${today}` : '', next ? `${nextRank} için ${next.need}` : '']
     : [`🎽 Forma numaran ${n}`, today ? `bugün +${today}` : '', medals ? `🏅 ${medals} madalya` : '',
       left != null ? `sıradaki numaraya ${left} puan` : '100\'e ulaşınca asker olursun'];
@@ -281,7 +284,7 @@ function armyCard(st, p, level, onChange) {
       h('p', {}, 'Hangi kolda olmak istersin? Seçtiğin kolun üniformasını giyeceksin ve çalıştıkça rütbe alacaksın.'),
       h('div', { class: 'army-corps' }, armyCorpsList(p).map((corps) => {
         const pic = h('span', { class: 'army-corps-hero', 'aria-hidden': 'true' });
-        pic.innerHTML = heroSvg(p?.avatar, level, p?.hero_look, undefined, { num: st.points, corps: corps.id, rank: 0, country: armyUs(p) ? 'us' : 'tr' });
+        pic.innerHTML = heroSvg(p?.avatar, level, p?.hero_look, undefined, { num: st.points, corps: corps.id, rank: 0, country: armyCountry(p) });
         return h('button', { class: 'army-corps-tile', onclick: () => choose(corps), 'aria-label': `${corps.name}: ${corps.about}` },
           pic, h('b', {}, `${corps.ride} ${corps.name}`), h('span', { class: 'small muted' }, corps.about));
       })), how);

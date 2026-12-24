@@ -13,6 +13,8 @@
   border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
   font-family: var(--font-mono); font-size: clamp(1.25rem, 3.4vw, 2rem); line-height: 1.35; white-space: pre;
 }
+/* Yazılacak metin satırın içinde durur; altındaki açıklama cümlesi sığmazsa alt satıra geçer. */
+.ty-lines .small { white-space: normal; }
 .ty-target span, .ty-typed span { display: inline-block; min-width: 1ch; text-align: center; border-radius: 4px; }
 .ty-target .todo { color: var(--ink-soft); }
 .ty-target .done { color: var(--green); }

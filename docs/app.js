@@ -30,11 +30,13 @@ const SUBJECTS = {
   // BİLSEM alıştırmaları (velinin isteği, 2026-12-07: "Bilsem alıştırma bölümü… veli portalından açılıp kapatılabilecek").
   // Okul dersi değil: veli Günlük plan'dan açar (bilsemPerDay), konuları 'tr-bilsem' kümesindedir. Sınavda soru başına ~1 dk.
   bilsem: { name: 'BİLSEM', coef: 1, sec: 60 },
+  // Fransa (2026-12-24): ana dil dersi. Öbür dersler ortak anahtarlarla gelir; ekrandaki adları Fransızca katmandan.
+  francais: { name: 'Français', coef: 1, sec: 120 },
 };
 const maxSeconds = (subject) => SUBJECTS[subject]?.sec || 90;
 // LGS kitapçık sırası: sözel oturum Türkçe, İnkılap, Din, İngilizce; sayısal oturum Matematik, Fen.
 // İlkokul dersleri sonda (öğretmen ders seçimi gibi genel listeler için).
-const SUBJECT_ORDER = ['turkce', 'inkilap', 'din', 'ingilizce', 'matematik', 'fen', 'hayat', 'sosyal', 'ela'];
+const SUBJECT_ORDER = ['turkce', 'inkilap', 'din', 'ingilizce', 'matematik', 'fen', 'hayat', 'sosyal', 'ela', 'francais'];
 const LGS_SUBJECTS = SUBJECT_ORDER.slice(0, 6);
 
 // Sınıfa göre dersler. 8. sınıf LGS'ye hazırlanır; küçük sınıflar sadece pratik yapar.
@@ -73,8 +75,13 @@ const studentGrades = (p) => [...new Set([p?.grade ?? 8, ...(p?.extra_grades || 
 // Anaokulu (ABD "Kindergarten") sınıf 0'dır ve yalnızca ABD müfredatlarında seçilir (supabase/kindergarten.sql, 2026-12-18).
 // Sınıf 0 "sınıf yok" sayılmasın diye sınıf okunurken || yerine ?? kullanılır.
 const gradeName = (g) => (Number(g) === 0 ? 'Anaokulu' : `${g}. sınıf`);
-const gradeChoices = (cur) => (String(cur || 'tr').startsWith('us') ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8]);
+// Fransa'da konular CE1'den (2) terminale'e (12) kadar hazır (2026-12-24); CP yok.
+const gradeChoices = (cur) => (String(cur || 'tr').startsWith('us') ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : cur === 'fr' ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3, 4, 5, 6, 7, 8]);
+const gradeMax = (cur) => gradeChoices(cur).at(-1);
 const US_SUBJECTS = ['ela', 'matematik', 'fen', 'sosyal'];
+// Terminale'de Fransızca dersi yok; yerini felsefe alır ve o 'sosyal' içindedir.
+const FR_SUBJECTS = ['francais', 'matematik', 'fen', 'sosyal', 'ingilizce'];
+const isTrStudent = (p) => studentCurriculum(p) === 'tr';
 // BİLSEM alıştırmaları: Türkiye'de 1-3. sınıfta (tanılamaya bu sınıflar girer), veli açtıysa. Günlük soru sayısı
 // daily_by_subject.bilsem'de durur (0 ya da yok = kapalı; öğrenci değiştiremez). Açıkken 'bilsem' çocuğun derslerinden biri
 // gibi davranır: günlük hakkı, konu tekrarı, hata tekrarı, rapor. Kapatınca hiçbir şey silinmez, yalnızca soru gelmez.
@@ -125,6 +132,7 @@ async function loadBilsemHard() {
 }
 function studentSubjects(p) {
   if (typeof isUsCurriculum === 'function' && isUsCurriculum(p)) return US_SUBJECTS;
+  if (studentCurriculum(p) === 'fr') return FR_SUBJECTS.filter((s) => s !== 'francais' || studentGrades(p).some((g) => g < 12));
   if (isLgsStudent(p)) return LGS_SUBJECTS;
   const set = new Set(studentGrades(p).flatMap((g) => GRADE_SUBJECTS[g] || ['turkce', 'matematik', 'fen', 'sosyal', 'ingilizce', 'din']));
   return [...PRIMARY_ORDER.filter((s) => set.has(s)), ...(bilsemPerDay(p) ? ['bilsem'] : [])];
@@ -135,7 +143,7 @@ function studentSubjects(p) {
 // sınıflarda Türkçe ve Matematik ağır basar. Velinin planında olmayan bir ders (sonradan açılan üst
 // sınıf dersi gibi) varsayılan payını alır.
 const DEFAULT_PLAN = { turkce: 9, inkilap: 4, din: 4, ingilizce: 4, matematik: 10, fen: 9 };
-const PRIMARY_WEIGHT = { turkce: 3, matematik: 3, fen: 2, hayat: 2, sosyal: 2, ingilizce: 1, din: 1, ela: 3 };
+const PRIMARY_WEIGHT = { turkce: 3, matematik: 3, fen: 2, hayat: 2, sosyal: 2, ingilizce: 1, din: 1, ela: 3, francais: 3 };
 function dailyPlan(p) {
   const subjects = studentSubjects(p);
   const total = p?.daily_questions || 40;
@@ -160,7 +168,7 @@ const planTotal = (plan) => Object.values(plan).reduce((n, v) => n + (v || 0), 0
 // Okul tatilleri (velinin isteği, 2026-11-16: "tatillerde soru sayısını artırmamız lazım… bu hafta için otomatik 2 kat"):
 // tatil günlerinde günlük plan katlanır (velinin seçtiği kat; seçmediyse 2, 1 = kapalı; ders başına en fazla 60).
 // Türkiye'de MEB 2026-2027 takvimi hazır (ara tatillerin ve yarıyılın çevresindeki hafta sonları dahil); veli kendi tatil
-// günlerini de ekler (ABD'de okul takvimi bölgeye göre değiştiği için yalnızca velinin eklediği günler). Bronz fiyatları
+// günlerini de ekler (ABD'de ve Fransa'da okul takvimi bölgeye göre değiştiği için yalnızca velinin eklediği günler). Bronz fiyatları
 // ve kahramanın ikramiyesi normal planla hesaplanır (feed.js dailyPlan'ı kullanır).
 const HOLIDAYS_TR = [
   { from: '2026-11-14', to: '2026-11-22', name: '1. dönem ara tatili' },
@@ -170,7 +178,7 @@ const HOLIDAYS_TR = [
 const HOLIDAY_FACTORS = [1, 1.5, 2, 3];
 const holidayFactor = (p) => { const f = Number(p?.holiday_factor); return p?.holiday_factor != null && Number.isFinite(f) && f >= 1 ? Math.min(3, f) : 2; };
 const holidayDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
-const holidayList = (p) => [...(typeof isUsCurriculum === 'function' && isUsCurriculum(p) ? [] : HOLIDAYS_TR),
+const holidayList = (p) => [...(isTrStudent(p) ? HOLIDAYS_TR : []),
   ...(Array.isArray(p?.holidays) ? p.holidays.filter((x) => x && holidayDay(x.from) && holidayDay(x.to) && x.from <= x.to) : [])];
 const holidayOn = (p, day = localDate()) => holidayList(p).find((x) => x.from <= day && day <= x.to) || null;
 // Bugünün planı: tatildeyse her dersin sayısı kat kadar. { plan, holiday, factor }
@@ -321,14 +329,14 @@ function authErrorText(error, wrongText = 'Bilgiler hatalı.') {
 const lastVowel = (s) => [...s.toLocaleLowerCase('tr')].filter((ch) => 'aeıioöuü'.includes(ch)).pop() || 'e';
 // Sevgi hitabı: Mert → Mertçiğim, Can → Cancığım, Ayla → Aylacığım, Umut → Umutçuğum.
 function endearing(name) {
-  if (LANG === 'en') return name;
+  if (LANG !== 'tr') return name;
   const last = name.toLocaleLowerCase('tr').slice(-1);
   const c = 'çfhkpsşt'.includes(last) ? 'ç' : 'c';
   return name + c + { a: 'ığım', ı: 'ığım', e: 'iğim', i: 'iğim', o: 'uğum', u: 'uğum', ö: 'üğüm', ü: 'üğüm' }[lastVowel(name)];
 }
 // Yönelme eki: Mert'e, Can'a, Ayla'ya.
 function toName(name) {
-  if (LANG === 'en') return name;
+  if (LANG !== 'tr') return name;
   const endsVowel = 'aeıioöuü'.includes(name.toLocaleLowerCase('tr').slice(-1));
   return `${name}'${endsVowel ? 'y' : ''}${'eiöü'.includes(lastVowel(name)) ? 'e' : 'a'}`;
 }
@@ -346,6 +354,7 @@ function playfulGreeting(name) {
 function youtubeSearch(topic) {
   const grade = state.student?.grade ?? 8;
   if (LANG === 'en') return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(grade === 0 ? `kindergarten math ${topic || ''} lesson` : `grade ${grade} math ${topic || ''} lesson`);
+  if (LANG === 'fr') return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${topic || ''} cours ${frGrade(grade)}`.trim());
   return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${grade >= 8 ? 'LGS ' : ''}${grade}. sınıf ${topic || ''} konu anlatımı`);
 }
 function subjTag(subject, text) {
@@ -467,7 +476,7 @@ async function q(promise) {
    okunuyordu. pagesAtOnce: ilk sayfa toplam sayıyı getirir, kalan sayfalar aynı anda istenir. Ana sayfa ortak okumaları
    bir kez yapar (homeShared) ve birbirini beklemeyen sorguları aynı anda başlatır. */
 const POOL_LIGHT = 'id, topic_id, subject, styles, variant_of, variant_of_exam, book_id';
-const POOL_FULL = 'id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id';
+const POOL_FULL = 'id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id, source_note';
 const POOL_TOPICS = 5; // bir istekteki konu sayısı
 // make(count): her çağrıda yeni bir sorgu kurar (count: toplam sayı da istensin mi); sıra id'ye göre.
 async function pagesAtOnce(make) {
@@ -766,9 +775,9 @@ const rootTab = () => (state.profile?.role === 'student' ? 'home' : state.studen
 // Rolün açabildiği sayfalar: aynı sekmede başka biri giriş yapınca geçmişteki eski sayfalar buna göre süzülür.
 // ABD'de İngilizce kelime kartları yok (yabancı dil ABD öğrencisi için ayrı bir iş).
 const allowedTabs = () => (state.profile?.role === 'student'
-  ? ['home', ...(typeof isUsCurriculum === 'function' && isUsCurriculum(state.profile) ? [] : ['words']), 'shop', 'typing', 'hero', 'tasarla', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti', 'cevaplar']
+  ? ['home', ...(isTrStudent(state.profile) ? ['words'] : []), 'shop', 'typing', 'hero', 'tasarla', 'upload', 'send', 'paper', 'ask', 'read', 'topics', 'konu', 'anlatim', 'settings', 'reasons', 'together', 'cikti', 'cevaplar']
   : ['report', 'questions', 'topics', 'upload', 'ask', 'book', 'settings', 'together', 'cikti', // ask: veli de çocuğunun yapamadığı soruları yükler
-    'sozlu', ...(state.profile?.role === 'parent' ? ['feedback'] : [])]); // sozlu: BİLSEM sözlü çalışma (veli ve öğretmen); feedback: "Bize yazın", yalnızca velide
+    ...(!state.student || isTrStudent(state.student) ? ['sozlu'] : []), ...(state.profile?.role === 'parent' ? ['feedback', 'odeme'] : [])]); // sozlu: BİLSEM sözlü çalışma (veli ve öğretmen, yalnızca Türkiye); feedback: "Bize yazın", yalnızca velide
 function goBack() {
   if (navDepth() > 0) history.back();
   else go(rootTab(), 'replace');
@@ -837,6 +846,7 @@ function go(tab, how = 'push') {
     cikti: viewExport, // yapamadığı soruları yazdırma ve Excel'e aktarma: export.js
     feedback: viewFeedback, // veli: bize yazın
     sozlu: viewOral, // veli ve öğretmen: BİLSEM sözlü çalışma (oral.js)
+    odeme: () => viewPay(), // veli: aile planını satın alma ve yenileme (plan.js)
   };
   // Sayfa yüklenirken çıkış yapıldıysa yarıda kalan yüklemenin hatası giriş ekranının üstüne çizilmez (veli, 2026-12-11:
   // çıkış yapınca 'invalid input syntax for type uuid: "null"', "Tekrar dene" işe yaramadı).
@@ -1590,7 +1600,7 @@ async function viewHome() {
     messages.map((m) => {
       const card = h('section', { class: 'card msg-card' },
         h('p', { class: 'label' }, m.signature ? `${m.signature} yazdı` : 'Sana bir mesaj var'),
-        h('p', { class: 'msg' }, m.body),
+        h('p', { class: 'msg own-text' }, m.body),
         h('button', { class: 'ghost small', onclick: async () => {
           card.remove();
           await sb.from('family_messages').update({ seen_at: new Date().toISOString() }).eq('id', m.id);
@@ -1882,6 +1892,7 @@ function showQuestion() {
     recallStop();
     answered = true;
     clearInterval(timerId);
+    listenReveal(stemEl);
     if (recallBox) recallBox.hidden = true; // cevaptan sonra anlatım geri bildirimin içinde durur
     if (memory && qImg) { qImg.hidden = false; memoNote.hidden = true; } // cevaptan sonra şekiller yeniden görünür: çözümü görerek okusun
     if (help) { selected = null; confidence = null; }
@@ -2130,7 +2141,7 @@ function showQuestion() {
   // Dinle düğmesi: küçük sınıflarda soru kökünün yanında (questionSayOn). Görsel hafıza sorusunda yok.
   const sayBtn = question.stem && !memory && questionSayOn(state.student)
     ? h('button', { class: 'ghost small step-say stem-say', 'aria-label': 'Sesli oku', onclick: () => questionSpeak(question) }, '🔊', typeof betaTag === 'function' ? betaTag() : null) : null;
-  const stemEl = question.stem ? h('p', { class: 'stem' }, question.stem, sayBtn ? [' ', sayBtn] : null) : null;
+  const stemEl = question.stem ? h('p', { class: 'stem' }, stemNodes(question), sayBtn ? [' ', sayBtn] : null) : null;
   const choicesEl = h('div', { class: 'choices' }, choiceBtns, helpBtn);
   const memoNote = memory ? h('p', { class: 'note memo-note' }, 'Şekillere iyi bak. Süre bitince kaybolacaklar, sonra soru gelecek.') : null;
   if (memory) {
@@ -2396,7 +2407,7 @@ function jokeCard(prefix) {
   const kind = fikra ? 'Bir fıkra' : JOKE_LABEL[pick[2]] || 'Bir şaka';
   const punch = h('p', { class: 'msg', hidden: true }, answer);
   const reveal = h('button', { class: 'ghost small', onclick: () => { punch.hidden = false; reveal.remove(); } }, fikra ? 'Sonunu gör' : 'Cevabı gör');
-  return h('section', { class: 'card msg-card' }, h('p', { class: 'label' }, prefix ? `${prefix}: ${t(kind).toLocaleLowerCase(LANG === 'en' ? 'en' : 'tr')}` : kind),
+  return h('section', { class: 'card msg-card' }, h('p', { class: 'label' }, prefix ? `${prefix}: ${t(kind).toLocaleLowerCase(LOCALE)}` : kind),
     h('p', { class: 'msg' }, question), punch, reveal);
 }
 
@@ -2477,7 +2488,9 @@ const POEM_TIPS = [
 ];
 const poemsFor = (p) => { const small = (p?.grade ?? 8) <= 4; return i18nContent('POEMS', POEMS).filter((x) => !x.level || (x.level === 'kucuk') === small); };
 // Küçük harf, şapkasız, noktalamasız; iki dizenin ortak sonu en az iki harfse kafiye sayılır.
-const poemNorm = (s) => s.toLocaleLowerCase('tr').replace(/[âîû]/g, (c) => ({ â: 'a', î: 'i', û: 'u' })[c])
+// Fransızcada aksanlar atılır, œ iki harf sayılır: çocuk aksansız yazsa da aslını bilmiş olur.
+const poemNorm = (s) => LANG === 'fr' ? s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[^a-z\s]/g, '').replace(/\s+/g, ' ').trim()
+  : s.toLocaleLowerCase('tr').replace(/[âîû]/g, (c) => ({ â: 'a', î: 'i', û: 'u' })[c])
   .replace(/[^a-zçğıöşü ]/g, '').replace(/\s+/g, ' ').trim();
 function sharedEnd(a, b) {
   let i = 0;
@@ -2566,7 +2579,7 @@ function messageBox() {
         h('span', { class: 'muted' }, new Date(m.created_at).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
           + (m.signature ? ` · ${m.signature}` : '')),
         h('span', { class: 'tag ' + (m.seen_at ? 'green' : '') }, m.seen_at ? 'Okudu' : 'Henüz okumadı')),
-      h('p', { style: 'margin-top: 4px; white-space: pre-wrap' }, m.body),
+      h('p', { class: 'own-text', style: 'margin-top: 4px; white-space: pre-wrap' }, m.body),
       !m.seen_at && m.from_id === state.profile.id ? h('button', { class: 'ghost small', onclick: async () => {
         try { await q(sb.from('family_messages').delete().eq('id', m.id)); } catch (e) { return toast('Geri alınamadı.'); }
         loadList();
@@ -2679,7 +2692,7 @@ function reportedBox() {
           verdictTag(r)),
         r.questions?.stem ? h('p', { class: 'small muted' }, r.questions.stem.slice(0, 140) + (r.questions.stem.length > 140 ? '…' : '')) : null,
         r.shown ? h('p', { class: 'small muted' }, r.shown.slice(0, 140) + (r.shown.length > 140 ? '…' : '')) : null,
-        r.note ? h('p', { class: 'small' }, h('b', {}, 'Açıklaması: '), r.note) : h('p', { class: 'small muted' }, 'Açıklama yazmamış.'),
+        r.note ? h('p', { class: 'small' }, h('b', {}, 'Açıklaması: '), h('span', { class: 'own-text' }, r.note)) : h('p', { class: 'small muted' }, 'Açıklama yazmamış.'),
         r.response ? h('div', { class: 'note teacher small' }, r.response) : null)));
     box.hidden = false;
   })().catch(() => {});
@@ -3476,7 +3489,7 @@ async function startMixedExam(section) {
   const topicIds = statuses.map((s) => s.topic_id);
   const [topics, pool, seenRows, reserved] = await Promise.all([
     q(sb.from('topics').select('id, subject, sort, lgs_avg').in('id', topicIds.length ? topicIds : ['-'])),
-    q(sb.from('questions').select('id, subject, topic_id, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam')
+    q(sb.from('questions').select('id, subject, topic_id, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, source_note')
       .in('topic_id', topicIds.length ? topicIds : ['-']).eq('active', true).eq('exam_only', false)),
     q(sb.from('reviews').select('question_id').eq('student_id', sid())),
     reservedVariants(),
@@ -3561,7 +3574,7 @@ function showExam(exam) {
           h('div', { class: 'row' }, subjTag(qn.subject), h('span', { class: 'small muted' }, `${inSubject.indexOf(qn) + 1}. soru`)),
           h('span', { class: 'small muted num' }, `${exam.current + 1}/${total}`)),
         qn.image_path ? lazyImg('questions', qn.image_path) : null,
-        qn.stem ? h('p', { class: 'stem' }, qn.stem) : null),
+        qn.stem ? h('p', { class: 'stem' }, stemNodes(qn)) : null),
       h('div', { class: 'choices' }, choiceBtns),
       h('div', { class: 'row', style: 'justify-content: space-between' },
         h('button', { class: 'chip', 'aria-pressed': String(!!exam.marks[qn.id]), onclick: () => {
@@ -3836,7 +3849,7 @@ async function viewMyTopics() {
    madde yoktur (item.id boş, track 'practice'): konu tekrarının takvimi değişmez, yanlış yapılan soru hata tekrarına
    girer, cevaplar günlük plana sayılmaz. */
 async function buildPractice(topic) {
-  const pool = await q(sb.from('questions').select('id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id')
+  const pool = await q(sb.from('questions').select('id, topic_id, subject, styles, target_seconds, stem, image_path, choices, answer, hint, solution, variant_of, variant_of_exam, book_id, source_note')
     .eq('topic_id', topic.id).eq('active', true).eq('exam_only', false)); // gerçek LGS soruları denemeye saklı
   const [rows, reserved] = await Promise.all([
     pool.length ? q(sb.from('reviews').select('question_id, correct, answered_at').eq('student_id', sid()).eq('voided', false).in('question_id', pool.map((p) => p.id))) : [],
@@ -4133,7 +4146,7 @@ function nextWordBox(box, ok, confidence) {
   return box ? Math.max(1, box - 1) : 1;
 }
 // Günde kaç kelime kartı: aile isterse açar (velinin isteği), her sınıfta; açılmadıysa kapalı.
-const wordsPerDay = (p) => (typeof isUsCurriculum === 'function' && isUsCurriculum(p) ? 0 : p?.daily_words ?? 0);
+const wordsPerDay = (p) => (isTrStudent(p) ? p?.daily_words ?? 0 : 0); // kelime kartları İngilizce–Türkçe: yalnızca Türkiye'de
 const WORD_PRAISE = ['Aferin! 🎉', 'Süper! ⭐', 'Harika! 👏', 'Doğru! 🙌', 'Bravo! 🌟'];
 let wordList = null;
 async function loadWords() {
@@ -4159,14 +4172,50 @@ function speak(text) {
 // şıkları dinler; anaokulunda soru açılınca kendiliğinden bir kez okunur. Ses steps.js'teki gibi seçilir (stepVoice:
 // Türkçede Türkçe, İngilizcede ABD İngilizcesi). O dilde ses yoksa düğmeye basınca nedeni söylenir, kendiliğinden
 // okumada sessiz kalınır.
+// İngilizce dinleme sorusu (Fransa'nın ilkokul İngilizcesi, 2026-12-24): söylenen cümle source_note'ta "ecoute-en:" ile durur ve
+// soru metninde “ ” içindedir. Çocuk onu okumaz, dinler: yerinde düğme durur, yazısı cevaptan sonra açılır (listenReveal).
+// Cihazda İngilizce ses yoksa yazı görünür; soru cevapsız kalmasın.
+const listenPhrase = (qn) => /^ecoute-en:\s*([\s\S]+)$/.exec(qn?.source_note || '')?.[1].trim() || null;
+const listenVoice = () => {
+  const voices = (canSpeak() ? speechSynthesis.getVoices() : []).filter((v) => /^en/i.test(v.lang)), gb = voices.filter((v) => /^en[-_]GB/i.test(v.lang));
+  return [gb, voices].map((l) => l.find((v) => /online|natural/i.test(v.name)) || l[0]).find(Boolean) || null;
+};
+function sayWith(text, voice, rate) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = voice; u.lang = voice.lang; u.rate = rate;
+  speechSynthesis.speak(u);
+}
+function stemNodes(qn) {
+  const said = listenPhrase(qn), at = said ? qn.stem.indexOf(`“${said}”`) : -1;
+  if (at < 0 || !listenVoice()) return [qn.stem];
+  return [qn.stem.slice(0, at),
+    h('button', { type: 'button', class: 'small step-say listen-btn', 'aria-label': 'Cümleyi dinle', onclick: () => {
+      if (typeof betaTell === 'function') betaTell();
+      speechSynthesis.cancel();
+      sayWith(said, listenVoice(), 0.8);
+    } }, '🔊 ', h('span', {}, 'Dinle'), typeof betaTag === 'function' ? betaTag() : null),
+    h('span', { class: 'listen-text', lang: 'en', translate: 'no', hidden: true }, ` “${said}”`),
+    qn.stem.slice(at + said.length + 2)];
+}
+const listenReveal = (el) => el?.querySelectorAll('.listen-text').forEach((x) => { x.hidden = false; });
 const questionSayOn = (p) => canSpeak() && typeof stepSpeak === 'function' && (p?.grade ?? 8) <= 2;
 // Şıklar yalnızca resmin adıysa ("Picture A", "Şekil B") okunmaz: çocuğa bir şey söylemez.
 const questionSayText = (qn) => [qn.stem, ...['A', 'B', 'C', 'D'].filter((k) => qn.choices?.[k] !== undefined && typeof qn.choices[k] !== 'object'
   && !/^(Picture|Resim|Şekil|Seçenek)\s+[A-D]$/i.test(String(qn.choices[k]).trim())).map((k) => `${k}: ${qn.choices[k]}.`)].filter(Boolean).join(' ');
 function questionSpeak(qn, auto) {
   if (!canSpeak() || typeof stepSpeak !== 'function') return;
-  if (auto && typeof stepVoice === 'function' && !stepVoice(LANG === 'en')) return;
-  stepSpeak(questionSayText(qn));
+  if (auto && typeof stepVoice === 'function' && !stepVoice(LANG)) return;
+  // Dinleme sorusunda İngilizce cümle İngilizce, gerisi ekran dilinin sesiyle okunur.
+  const said = listenPhrase(qn), en = said && listenVoice(), own = said && typeof stepVoice === 'function' && stepVoice(LANG), all = questionSayText(qn), at = said ? all.indexOf(`“${said}”`) : -1;
+  if (at >= 0 && en && own) {
+    if (typeof betaTell === 'function') betaTell();
+    speechSynthesis.cancel();
+    if (all.slice(0, at).trim()) sayWith(all.slice(0, at), own, 0.9);
+    sayWith(said, en, 0.8);
+    sayWith(all.slice(at + said.length + 2), own, 0.9);
+    return;
+  }
+  stepSpeak(all);
 }
 
 /* Kelime kahramanı (velinin isteği): İngilizce sekmesinde öğrendikçe güçlenen bir çocuk. Güç seviyesi kelime gücünden
@@ -4456,9 +4505,13 @@ function heroInsignia(r, x, y, k = 1) {
   }
   return o.join('');
 }
-// Göğüste bayrak (x, y: sol üst köşe; w genişlik): Türkiye ya da ABD.
+// Göğüste bayrak (x, y: sol üst köşe; w genişlik): Türkiye, ABD ya da Fransa.
 function heroFlag(country, x, y, w) {
   const hh = w * 0.66;
+  if (country === 'fr') {
+    return `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="1" fill="#fff" stroke="rgba(0,0,0,.2)" stroke-width=".5"/>`
+      + `<rect x="${x}" y="${y}" width="${w / 3}" height="${hh}" fill="#1F3F94"/><rect x="${x + (2 * w) / 3}" y="${y}" width="${w / 3}" height="${hh}" fill="#E1000F"/>`;
+  }
   if (country === 'us') {
     return `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="1" fill="#fff" stroke="rgba(0,0,0,.2)" stroke-width=".5"/>`
       + [0, 2, 4].map((i) => `<rect x="${x}" y="${y + (i * hh) / 5}" width="${w}" height="${hh / 5}" fill="#C8372D"/>`).join('')
@@ -4815,7 +4868,7 @@ function heroScene(student, level, owned, mood) {
   }
   return box;
 }
-const upFirst = (x) => x.charAt(0).toLocaleUpperCase(LANG === 'en' ? 'en' : 'tr') + x.slice(1);
+const upFirst = (x) => x.charAt(0).toLocaleUpperCase(LOCALE) + x.slice(1);
 const reduceMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // Penceredeki araç ve manzara: gittiği yere götüren araç elindeyse onunla oraya gider; değilse (bir sonrakine
 // biriktiriyorsa) son aracıyla bulunduğu yerde dolaşır. Hiç aracı yoksa yürüyor, pencere yok.
@@ -5218,7 +5271,8 @@ async function viewShop() {
   const owned = new Set(purchases.map((p) => p.item));
   const power = heroPower(heroBest(progress, answers)) + typing.power;
   const buy = async (it) => {
-    if (!confirm(`${it.emoji ? it.emoji + ' ' : ''}${it.name} ${it.price} altın. Alalım mı?`)) return;
+    const label = (it.emoji ? it.emoji + ' ' : '') + it.name; // tek parça: çeviri kalıbı simgeyle adı ayıramaz
+    if (!confirm(`${label}: ${it.price} altın. Alalım mı?`)) return;
     const before = heroLevel(power, heroCap(owned));
     try { await q(sb.from('purchases').insert({ student_id: sid(), item: it.id, price: it.price })); } catch (e) { return toast('Alınamadı, tekrar dene.'); }
     if (isRide(it)) {
@@ -5382,7 +5436,7 @@ function viewSettings() {
   const nextUpRow = p && h('label', { class: 'row small', for: 'next-grade' }, nextUp, nextUpText);
   const paintNextUp = () => {
     const g = +grade.value;
-    nextUpRow.hidden = g >= 8;
+    nextUpRow.hidden = g >= gradeMax(studentCurriculum(p));
     nextUpText.textContent = `${g + 1}. sınıfın konularını da göster (Konular sayfasında işaretleyerek açılır)`;
   };
   if (p) { paintNextUp(); grade.addEventListener('change', paintNextUp); }
@@ -5410,7 +5464,7 @@ function viewSettings() {
         const wasOff = +(p.rare_factor ?? 2) === 0;
         if (isParent) {
           upd.grade = +grade.value;
-          upd.extra_grades = nextUp.checked && upd.grade < 8 ? [upd.grade + 1] : [];
+          upd.extra_grades = nextUp.checked && upd.grade < gradeMax(studentCurriculum(p)) ? [upd.grade + 1] : [];
           if (isLgsStudent(p)) upd.rare_factor = +rareSel.value;
         }
         try {
@@ -5555,7 +5609,7 @@ function planSection(p) {
       'Aile isterse açar; kapalıyken sekme görünmez. Okuldaki İngilizce dersinden ayrı: İngilizce kelimeler, kolaydan zora. '
         + `Açıkken günde kaç kart gelsin? Bugün ${new Set(wordRows.map((r) => r.word)).size} kart çözdü. ${wordsLine}`
         + 'Kelime kahramanının görünüşü (kız ya da erkek, saç, yüz, gözler) Aile bölümünde; çocuk da kendisi tasarlayabilir.', '2px');
-    if (isUsCurriculum(p)) wordsRow.hidden = true; // ABD'de İngilizce kelime kartları yok
+    if (!isTrStudent(p)) wordsRow.hidden = true; // kelime kartları İngilizce–Türkçe: ABD'de ve Fransa'da yok
     const typingRow = switchRow('Klavye dersleri (Klavye sekmesi)', typingPerDay(p) > 0, typingPerDay(p), 10, 2,
       'Aile isterse açar, her sınıfta. On parmak klavye: ekranda klavye ve eller, hangi parmağın hangi tuşa basacağı yanar. '
         + 'Bilgisayarda yapılır, telefonda sekme görünmez. Açıkken günde kaç ders? Kazandığı yıldızlar kelime kahramanını güçlendirir.', '1px');
@@ -5685,8 +5739,10 @@ async function bilsemActivate(p) {
 
 // Ders onay kutuları: current null ise hepsi işaretli. selected() seçili ders anahtarlarını döner.
 function subjectChecklist(current) {
-  const inputs = SUBJECT_ORDER.map((s) => h('input', { type: 'checkbox', value: s, checked: (!current || current.includes(s)) || null }));
-  const el = h('div', { class: 'row' }, SUBJECT_ORDER.map((s, i) => h('label', { class: 'row small' }, inputs[i], SUBJECTS[s].name)));
+  const cur = studentCurriculum(state.profile);
+  const list = cur === 'fr' ? FR_SUBJECTS : cur.startsWith('us') ? US_SUBJECTS : SUBJECT_ORDER.filter((s) => s !== 'ela' && s !== 'francais');
+  const inputs = list.map((s) => h('input', { type: 'checkbox', value: s, checked: (!current || current.includes(s)) || null }));
+  const el = h('div', { class: 'row' }, list.map((s, i) => h('label', { class: 'row small' }, inputs[i], SUBJECTS[s].name)));
   return { el, selected: () => inputs.filter((i) => i.checked).map((i) => i.value) };
 }
 
@@ -5878,12 +5934,12 @@ async function viewFeedback() {
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('p', { class: 'label' }, admin ? 'Geri bildirim' : 'Bize yazın'),
-      h('h1', {}, admin ? state.fbThread.name : 'Yazışma'),
+      h('h1', admin ? { class: 'own-text' } : {}, admin ? state.fbThread.name : 'Yazışma'),
       admin ? null : h('p', { class: 'small muted' }, 'Mesajınızı önce Telafio asistanı (yapay zekâ) okur ve kısa bir karşılık yazabilir. Bütün mesajları ekibimiz okur ve buradan cevaplar.')),
     h('section', { class: 'stack fb-list', style: 'gap: 8px' },
       rows.length ? rows.map((m) => h('div', { class: 'fb-msg' + (mine(m) ? ' fb-mine' : '') },
         h('div', { class: 'spread small' }, h('b', {}, who(m)), h('span', { class: 'muted' }, fbWhen(m.created_at))),
-        h('p', { class: 'fb-body' }, m.body),
+        h('p', { class: 'fb-body own-text' }, m.body),
         admin && m.sender === 'veli' && (m.summary || m.priority === 1) ? h('p', { class: 'small muted' },
           [m.priority === 1 ? t('Acil') : null, m.summary].filter(Boolean).join(' · ')) : null,
         admin && m.sender === 'veli' ? sortRow(m) : null))
@@ -5917,7 +5973,7 @@ async function feedbackInbox() {
           h('div', { class: 'muted' }, Object.entries(x.choices || {}).map(([k, v]) => `${k === x.answer ? '✓ ' : ''}${k}) ${v}`).join('   ')))));
       } }, 'Soruları göster');
       return h('div', { class: 'stack', style: 'gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule)' },
-        h('div', { class: 'spread' }, h('b', {}, b.title),
+        h('div', { class: 'spread' }, h('b', { class: 'own-text' }, b.title),
           h('span', { class: 'tag ' + (b.verified ? 'green' : 'amber') }, b.verified ? 'Onaylandı' : 'Onay bekliyor')),
         h('p', { class: 'small muted num' }, [`${b.questions} soru`, `${b.children} çocuk`, b.closed ? `${b.closed} kapalı soru` : null,
           b.reports ? `${b.reports} bildirim` : null, b.complete ? null : t('kitabın sonu eksik')].filter(Boolean).join(' · ')),
@@ -5967,25 +6023,25 @@ async function feedbackInbox() {
       h('p', { class: 'small muted' }, 'Velilerin yazdıkları. Basit soruları asistan cevaplar; "Cevap bekliyor" yazanlar sizi bekler. Cevabınız veliye "Telafio ekibi" adıyla gider.')),
     asks.length ? h('section', { class: 'card stack fb-asks', style: 'gap: 6px' },
       h('h2', {}, '"Kilidi aç" istekleri'),
-      asks.map((a) => h('div', { class: 'spread small' }, h('b', {}, a.name), h('span', { class: 'muted' }, fbWhen(a.created_at)))),
+      asks.map((a) => h('div', { class: 'spread small' }, h('b', { class: 'own-text' }, a.name), h('span', { class: 'muted' }, fbWhen(a.created_at)))),
       h('p', { class: 'small muted' }, 'Bu veliler aile planını istedi. Ödeme adımı için kendileriyle iletişime geçin.')) : null,
     todo.length ? h('section', { class: 'card stack fb-todo', style: 'gap: 6px' },
       h('h2', {}, 'Yapılacaklar'),
       h('p', { class: 'small muted' }, '"Değişiklik gerekiyor" diye işaretlediğiniz mesajlar. Yapılınca yazışmada "Yapıldı" seçin.'),
       todo.map((x) => h('button', { class: 'ghost fb-row', style: 'text-align: left', onclick: () => { state.fbThread = { id: x.parent_id, name: x.name }; viewFeedback(); } },
-        h('span', { class: 'small' }, [FB_CATS[x.category] && t(FB_CATS[x.category]), x.text].filter(Boolean).join(' · ')),
-        h('span', { class: 'small muted' }, ` · ${x.name} · ${fbWhen(x.created_at)}`)))) : null,
+        h('span', { class: 'small own-text' }, [FB_CATS[x.category] && t(FB_CATS[x.category]), x.text].filter(Boolean).join(' · ')),
+        h('span', { class: 'small muted own-text' }, ` · ${x.name} · ${fbWhen(x.created_at)}`)))) : null,
     inviteBox,
     bookBox,
     h('h2', {}, 'Geri bildirimler'),
     rows.length ? h('section', { class: 'stack', style: 'gap: 8px' }, rows.map((r) =>
       h('button', { class: 'card stack fb-row', style: 'gap: 4px; text-align: left', onclick: () => { state.fbThread = { id: r.parent_id, name: r.name }; viewFeedback(); } },
-        h('div', { class: 'spread' }, h('b', {}, r.name),
+        h('div', { class: 'spread' }, h('b', { class: 'own-text' }, r.name),
           h('span', { class: 'row', style: 'gap: 6px' },
             r.priority === 1 && r.unseen ? h('span', { class: 'tag red' }, 'Acil') : null,
             r.waiting ? h('span', { class: 'tag amber' }, 'Cevap bekliyor')
               : h('span', { class: 'tag green' }, r.answered_by === 'ekip' ? 'Cevaplandı' : 'Asistan cevapladı'))),
-        h('p', { class: 'small' }, [FB_CATS[r.category] && t(FB_CATS[r.category]), r.summary || r.last_text].filter(Boolean).join(' · ')),
+        h('p', { class: 'small own-text' }, [FB_CATS[r.category] && t(FB_CATS[r.category]), r.summary || r.last_text].filter(Boolean).join(' · ')),
         h('p', { class: 'small muted' }, `${fbWhen(r.last_at)} · ${r.messages} mesaj`))))
       : h('p', { class: 'muted' }, 'Henüz geri bildirim yok.'),
     h('button', { class: 'block', onclick: () => { state.fbThread = { id: state.user.id, name: state.profile.display_name }; viewFeedback(); } }, 'Kendi yazışmam'));
@@ -6205,7 +6261,7 @@ function holidaySetting(p) {
   paint();
   const row = h('div', { class: 'stack', style: 'gap: 6px; padding: 10px 0 4px; border-top: 1px solid var(--rule)' },
     h('div', { class: 'spread' }, h('label', {}, h('b', {}, 'Tatilde günlük soru')), sel),
-    h('p', { class: 'small muted' }, isUsCurriculum(p)
+    h('p', { class: 'small muted' }, !isTrStudent(p)
       ? 'Okul tatili günlerinde her dersin sayısı bu kadar katlanır (ders başına en fazla 60). Okul takviminiz bölgeye göre değiştiği için tatil günlerini siz ekleyin.'
       : 'Okul tatili günlerinde her dersin sayısı bu kadar katlanır (ders başına en fazla 60). MEB takvimindeki tatiller hazır; başka günler de ekleyebilirsiniz.'),
     list,
@@ -7016,7 +7072,7 @@ async function viewReport() {
     ['yuklemeler', 'Yüklemeler', () => [state.profile.role === 'parent' ? planAskCard() : null, job].filter(Boolean)],
     ['diger', 'Kelime · Klavye · Kitap', () => emptyNote([wordBox(), typingBox(), booksBox()],
       'Henüz kelime kartı, klavye dersi ya da okuduğu kitap yok.',
-      state.profile.role !== 'parent' ? null : /^us/.test(studentCurriculum(state.student))
+      state.profile.role !== 'parent' ? null : !isTrStudent(state.student)
         ? 'Klavye dersleri Ayarlar\'daki Günlük plan\'dan açılır.'
         : 'Kelime kartları ve klavye dersleri Ayarlar\'daki Günlük plan\'dan açılır.')],
   ].filter(Boolean));
@@ -7241,6 +7297,16 @@ function splitBar(label, counts) {
 }
 
 // ---------------------------------------------------------------- başlat
+
+// Ödemeden dönüş (plan.js, payReturned). PayTR sayfası uygulamanın içindeki çerçevede açıldığı için dönüş adresi de
+// çerçevenin içinde açılabilir: o zaman asıl pencere bu adrese alınır.
+const payBack = (location.search.match(/[?&]odeme=(tamam|olmadi)\b/) || [])[1];
+if (payBack && window.top !== window.self) {
+  try { window.top.location.replace(location.href); } catch (e) { /* başka kökenin içindeyiz: dokunulmaz */ }
+} else if (payBack) {
+  history.replaceState(history.state, '', location.pathname + location.hash);
+  setTimeout(() => payReturned(payBack), 0);
+}
 
 // Kendini güncellemeden gelinmişse adresteki ?v= temizlenir (giriş bağlantılarının #... kısmına dokunulmaz).
 if (/[?&]v=\d+/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.hash);

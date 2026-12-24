@@ -286,13 +286,13 @@ function solutionBox(text, qid, opts = {}) {
   else if (qid) stepsLoad(qid).then(add);
   return box;
 }
-// Sesli okuma: Türkçede Türkçe, İngilizcede ABD İngilizcesi ses; biraz yavaş. Ses açıkça seçilir: cihazda Türkçe ses yoksa
+// Sesli okuma: Türkçede Türkçe, İngilizcede ABD İngilizcesi, Fransızcada Fransızca ses; biraz yavaş. Ses açıkça seçilir: cihazda Türkçe ses yoksa
 // tarayıcı varsayılan İngilizce sesle okuyup Türkçeyi İngilizce aksanla söylüyordu (velinin bildirdiği, 2026-12-17: "Türkçe
 // sorulara konu anlatımı İngilizce eklemişsin"). O dilde ses yoksa okumaz, nedenini söyler. Doğal (Online/Natural) ses önce.
-const stepVoice = (en) => {
+const stepVoice = (lang) => {
   const voices = window.speechSynthesis?.getVoices() || [];
-  const fit = voices.filter((v) => (en ? /^en[-_]US/i.test(v.lang) : /^tr/i.test(v.lang)));
-  const pool = fit.length ? fit : en ? voices.filter((v) => /^en/i.test(v.lang)) : [];
+  const fit = voices.filter((v) => (lang === 'en' ? /^en[-_]US/i.test(v.lang) : lang === 'fr' ? /^fr[-_]FR/i.test(v.lang) : /^tr/i.test(v.lang)));
+  const pool = fit.length || lang === 'tr' ? fit : voices.filter((v) => v.lang.slice(0, 2).toLowerCase() === lang);
   return pool.find((v) => /online|natural/i.test(v.name)) || pool[0] || null;
 };
 window.speechSynthesis?.getVoices(); // sesler geç yüklenir; ilk dokunuşta hazır olsun
@@ -308,7 +308,7 @@ function betaTell() {
 }
 function stepSpeak(text) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
-  const en = typeof LANG === 'string' && LANG === 'en', voice = stepVoice(en);
+  const voice = stepVoice(typeof LANG === 'string' ? LANG : 'tr');
   if (!voice) {
     if (typeof toast === 'function') toast('Bu cihazda Türkçe okuma sesi yüklü değil. Windows\'ta Ayarlar → Saat ve dil → Konuşma bölümünden Türkçe ses eklenebilir.');
     return;
