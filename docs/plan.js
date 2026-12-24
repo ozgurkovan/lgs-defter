@@ -164,13 +164,27 @@ const PAY_TERMS_VERSION = '2026-12-23';
 const PAY_SELLER = ['Cell Solutions Yazılım Bilişim İnşaat İthalat İhracat Sanayi ve Ticaret Limited Şirketi (Telafio)',
   'Sırakapılar Mah. Hastane Cad. No:31 D:8 Merkezefendi / Denizli', 'MERSİS no: 0205098328100001', 'KEP: cellsolutions@hs01.kep.tr', '', ''];
 const planTL = (kurus) => `${(kurus / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} TL`;
+// Families outside Turkey pay in dollars or euros through Stripe (supabase/payments.sql, payment_currency). Stripe is
+// the merchant of record: it takes the billing address, adds tax and sends the receipt, so no billing form is shown.
+// Version of the notice shown before a Stripe payment; stored on the order together with the consent.
+const PAY_TERMS_VERSION_INTL = '2026-12-24-intl';
+const planForeign = (offer) => !!(offer && offer.currency && offer.currency !== 'TRY');
+// Amounts are in the currency's minor unit. Whole amounts are written without decimals ("$19", "17,10 €").
+function planMoney(minor, currency = 'TRY') {
+  if (currency !== 'USD' && currency !== 'EUR') return planTL(minor);
+  const n = (minor / 100).toLocaleString(currency === 'EUR' ? 'fr-FR' : 'en-US', { minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  return currency === 'USD' ? `$${n}` : `${n} €`;
+}
+// What the Stripe function answers with is a code; the wording lives here so the language layer can translate it.
+const PAY_ERRORS = { hediye: 'Hediye aboneliğiniz var; ödeme gerekmiyor.', 'fiyat-yok': 'Ödeme şu an açık değil.', 'odeme-kapali': 'Ödeme şu an açık değil.',
+  'onay-yok': 'Devam etmek için onay kutularını işaretleyin.', 'sayfa-acilamadi': 'Ödeme sayfası açılamadı; biraz sonra tekrar deneyin.' };
 const planOfferOpen = (offer) => !!(offer && Array.isArray(offer.prices) && offer.prices.length);
 // Ödemeyle açılmış abonelik bitmiş mi (hiç almamış veli için false).
 const planEnded = (offer) => !!(offer && offer.ends_at && new Date(offer.ends_at) <= new Date());
 const planDateOf = (iso) => fmtDate(localDate(new Date(iso)));
 function planPriceLine(offer) {
   const p = offer.prices.find((x) => x.months === 1) || offer.prices[0];
-  return p.months === 1 ? `ayda ${planTL(p.amount_kurus)}` : `${p.months} ay ${planTL(p.amount_kurus)}`;
+  return p.months === 1 ? `ayda ${planMoney(p.amount_kurus, offer.currency)}` : `${p.months} ay ${planMoney(p.amount_kurus, offer.currency)}`;
 }
 async function planOffer(force = false) {
   const c = state.payOffer;
@@ -209,6 +223,14 @@ async function payCall(body) {
   }
   return data;
 }
+// Stripe: the function opens the order and answers with the address of Stripe's payment page.
+async function payCallStripe(body) {
+  const { data, error } = await sb.functions.invoke('stripe-checkout', { body });
+  let code = data?.error;
+  if (error) { try { code = (await error.context.json()).error; } catch (e) { /* unreadable answer */ } }
+  if (error || code || !data?.url) throw new Error(PAY_ERRORS[code] || 'Ödeme başlatılamadı.');
+  return data;
+}
 
 // Velinin satın alma ve yenileme sayfası.
 async function viewPay() {
@@ -225,12 +247,14 @@ async function viewPay() {
   const ended = planEnded(offer);
   const renewing = !!offer.ends_at;
   let chosen = offer.prices[0];
+  const foreign = planForeign(offer), euro = offer.currency === 'EUR';
+  const money = (minor) => planMoney(minor, offer.currency);
   const payBtn = h('button', { class: 'primary block' }, '');
   const priceNote = h('p', { class: 'small muted' }, '');
   const paint = () => {
-    payBtn.textContent = `Ödemeye geç · ${planTL(chosen.amount_kurus)}`;
+    payBtn.textContent = `Ödemeye geç · ${money(chosen.amount_kurus)}`;
     priceNote.textContent = offer.discount
-      ? `Yenileme fiyatı: ${planTL(chosen.list_kurus)} yerine ${planTL(chosen.amount_kurus)} (%10 indirim).`
+      ? `Yenileme fiyatı: ${money(chosen.list_kurus)} yerine ${money(chosen.amount_kurus)} (%10 indirim).`
       : 'Süre bitmeden ya da bittikten sonraki 30 gün içinde yenileyenler %10 indirimli öder.';
   };
   const chips = offer.prices.map((p) => h('button', { class: 'chip', 'aria-pressed': String(p === chosen), onclick: (e) => {
@@ -238,7 +262,7 @@ async function viewPay() {
     chips.forEach((c) => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
     paint();
     paintInfo();
-  } }, p.months === 12 ? `1 yıl · ${planTL(p.amount_kurus)}` : `${p.months} ay · ${planTL(p.amount_kurus)}`));
+  } }, p.months === 12 ? `1 yıl · ${money(p.amount_kurus)}` : `${p.months} ay · ${money(p.amount_kurus)}`));
   paint();
   const name = h('input', { type: 'text', autocomplete: 'name', maxlength: 60 });
   const address = h('textarea', { rows: 2, autocomplete: 'street-address', maxlength: 400 });
@@ -248,12 +272,27 @@ async function viewPay() {
   // Seçilen süre ve tutar metnin içinde yazar, süre değişince yenilenir.
   const infoDeal = h('p', { class: 'small' }, '');
   const paintInfo = () => {
-    infoDeal.textContent = `Hizmet: Telafio aile planı, ${chosen.months === 12 ? '1 yıl' : `${chosen.months} ay`}. Toplam tutar: ${planTL(chosen.amount_kurus)}, bütün vergiler dahil. Tek çekim; başka ücret alınmaz.`;
+    const period = chosen.months === 12 ? '1 yıl' : `${chosen.months} ay`;
+    infoDeal.textContent = !foreign ? `Hizmet: Telafio aile planı, ${period}. Toplam tutar: ${money(chosen.amount_kurus)}, bütün vergiler dahil. Tek çekim; başka ücret alınmaz.`
+      : euro ? `Hizmet: Telafio aile planı, ${period}. Toplam tutar: ${money(chosen.amount_kurus)}, KDV dahil. Tek çekim; başka ücret alınmaz.`
+        : `Hizmet: Telafio aile planı, ${period}. Fiyat: ${money(chosen.amount_kurus)}. Eyaletinizde satış vergisi varsa ödeme sayfasında eklenir. Tek çekim; başka ücret alınmaz.`;
   };
   paintInfo();
   const okTerms = h('input', { type: 'checkbox', 'aria-label': 'Ön bilgilendirmeyi okudum, kabul ediyorum' });
   const okNow = h('input', { type: 'checkbox', 'aria-label': 'Hizmet hemen başlasın, cayma hakkım yok' });
-  const infoBox = h('section', { class: 'card stack', style: 'gap: 8px' },
+  // Outside Turkey: Stripe is the seller of record. The right of withdrawal and its waiver are shown in Europe only.
+  const infoBox = foreign ? h('section', { class: 'card stack', style: 'gap: 8px' },
+    h('h3', {}, 'Ön bilgilendirme'),
+    h('p', { class: 'small muted' }, 'Satıcı: Stripe (Link). Ödemeyi, vergiyi ve makbuzu kayıtlı satıcı olarak Stripe yürütür; kart ekstrenizde LINK.COM ile başlayan bir ad görünür.'),
+    infoDeal,
+    h('p', { class: 'small' }, 'Hizmet, ödeme onaylanır onaylanmaz elektronik ortamda açılır; size bir ürün gönderilmez. Geçerli süreniz varken yenilerseniz yeni süre eskisinin bittiği günden başlar.'),
+    h('p', { class: 'small' }, 'Otomatik yenileme yoktur: süre bitince kartınızdan para çekilmez, hesabınız ücretsiz plana geçer.'),
+    euro ? h('p', { class: 'small' }, 'Cayma hakkı: uzaktan satın alınan hizmetlerde kural olarak 14 gün içinde cayılabilir; ancak siz açıkça isteyip onayladığınızda hemen başlayan dijital hizmetlerde, hizmet başlayınca bu hak sona erer.') : null,
+    h('p', { class: 'small' }, 'İade: mükerrer ya da hatalı çekimde, ödeme alındığı hâlde plan açılamazsa ve hizmeti biz sona erdirirsek iade yapılır. Kullanılmayan süre için iade yapılmaz.'),
+    h('p', { class: 'small' }, 'İade isteğinizi makbuzdaki bağlantıdan Stripe\'a ya da uygulamadaki "Bize yazın" bölümünden bize iletebilirsiniz.'),
+    h('label', { class: 'row small pay-ok' }, okTerms, h('span', {}, 'Yukarıdaki bilgileri okudum; kullanım koşullarını ve iade koşullarını kabul ediyorum.')),
+    euro ? h('label', { class: 'row small pay-ok' }, okNow, h('span', {}, 'Hizmetin hemen başlamasını istiyorum; bu nedenle cayma hakkımın bulunmadığını biliyorum.')) : null)
+  : h('section', { class: 'card stack', style: 'gap: 8px' },
     h('h3', {}, 'Ön bilgilendirme'),
     h('p', { class: 'small muted' }, PAY_SELLER.filter(Boolean).join(' · ')),
     infoDeal,
@@ -268,7 +307,10 @@ async function viewPay() {
     h('section', { class: 'card stack', style: 'gap: 8px' },
       h('h3', {}, 'Süre'), h('div', { class: 'chips' }, chips), priceNote,
       h('p', { class: 'small muted' }, 'Otomatik yenileme yok: süre bitince kartınızdan para çekilmez. Plan ailedeki bütün çocuklar için geçerlidir.')),
-    h('section', { class: 'card stack', style: 'gap: 8px' },
+    foreign ? h('section', { class: 'card stack', style: 'gap: 8px' },
+      h('h3', {}, 'Ödeme'),
+      h('p', { class: 'small muted' }, 'Ödeme Stripe\'ın güvenli sayfasında yapılır; fatura adresinizi orada yazarsınız. Kart bilgileriniz Telafio\'ya gelmez.'))
+    : h('section', { class: 'card stack', style: 'gap: 8px' },
       h('h3', {}, 'Fatura bilgisi'),
       h('label', { class: 'field' }, 'Ad soyad', name),
       h('label', { class: 'field' }, 'Adres', address),
@@ -277,6 +319,19 @@ async function viewPay() {
     infoBox,
     payBtn);
   payBtn.onclick = async () => {
+    if (foreign) {
+      if (!okTerms.checked || (euro && !okNow.checked)) {
+        toast('Devam etmek için onay kutularını işaretleyin.');
+        infoBox.scrollIntoView({ block: 'center' });
+        return;
+      }
+      payBtn.disabled = true;
+      try {
+        const res = await payCallStripe({ code: chosen.code, accept: true, terms: PAY_TERMS_VERSION_INTL, lang: typeof LANG === 'string' ? LANG : 'tr' });
+        location.assign(res.url); // Stripe's page cannot be shown in a frame: the whole window goes there and comes back
+      } catch (e) { payBtn.disabled = false; toast(e.message || 'Ödeme başlatılamadı.'); }
+      return;
+    }
     if (name.value.trim().length < 3 || address.value.trim().length < 10 || phone.value.replace(/\D/g, '').length < 10) {
       toast('Fatura için ad soyad, adres ve telefon gerekli.');
       return;
@@ -292,7 +347,7 @@ async function viewPay() {
       if (!res || !res.token) throw new Error(res?.error === 'odeme-kapali' ? 'Ödeme şu an açık değil.' : 'Ödeme başlatılamadı.');
       form.hidden = true;
       frameBox.replaceChildren(
-        h('p', { class: 'small muted' }, `Ödenecek tutar: ${planTL(res.amount_kurus)}. Sayfa PayTR'ye aittir; ödeme bitince buraya dönersiniz.`),
+        h('p', { class: 'small muted' }, `Ödenecek tutar: ${money(res.amount_kurus)}. Sayfa PayTR'ye aittir; ödeme bitince buraya dönersiniz.`),
         h('iframe', { src: `https://www.paytr.com/odeme/guvenli/${encodeURIComponent(res.token)}`, title: 'PayTR ödeme sayfası', class: 'pay-frame' }));
       window.scrollTo(0, 0);
     } catch (e) { payBtn.disabled = false; toast(e.message || 'Ödeme başlatılamadı.'); }
