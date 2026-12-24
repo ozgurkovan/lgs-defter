@@ -983,12 +983,13 @@ function viewLogin() {
    feedback için"). Davet koduyla: kod bir gruba verilir ve sayılıdır (supabase/signup.sql); hesabı sunucu işlevi açar
    (family, action 'signup'). Bağlantıdaki ?kod=… kodu doldurur. Onay metni kabul edilmeden hesap açılmaz; metnin sürümü
    kayıtla birlikte saklanır. Çocukları veli girişten sonra Ayarlar → Aile'den ekler. */
-const CONSENT_VERSION = '2026-12-16';
+const CONSENT_VERSION = '2026-12-24';
 const CONSENT_TEXT = [
   ['Kimiz', 'Telafio, çocukların yanlış yaptığı soruları ve konuları düzenli tekrarlarla çalışmasına yardım eden bir uygulamadır.'],
   ['Hangi bilgileri tutuyoruz', 'Sizin adınız ve e-posta adresiniz. Çocuğunuz için yazdığınız ad (takma ad olabilir), sınıfı, çözdüğü sorular, verdiği cevaplar ve süreler, yüklediği deneme, soru ve kitap sayfası fotoğrafları. Kimlik numarası, adres ya da okul adı istemiyoruz.'],
   ['Ne için kullanıyoruz', 'Çocuğunuzun çalışma planını, yanlışlarının tekrarlarını ve size gösterilen raporu hazırlamak için. Reklam göstermiyoruz, bilgilerinizi satmıyoruz ve reklam amacıyla kimseyle paylaşmıyoruz.'],
   ['Fotoğraflar ve yapay zekâ', 'Yüklenen fotoğrafları yapay zekâ okur: denemeyi notlar, sorunun çözümünü yazar, çocuğun takıldığı konuyu belirler. Yüklediğiniz soru yalnızca sizin ailenize gösterilir. Hangi konunun ve kazanımın sorulduğu bilgisi, bütün öğrenciler için kendi yazdığımız yeni soruları hazırlarken kullanılır. Fotoğraflarda başkalarının adı ya da yüzü görünmemesine dikkat edin.'],
+  ['Ekran görüntüleri', 'Bize yazarken eklediğiniz ekran görüntüleri cihazınızda şifrelenir ve şifreli saklanır; yalnızca ekibimiz açabilir, yapay zekâ görmez. Sorunuz cevaplanınca ekran görüntüsü silinir; cevaplanmasa da en geç 30 gün sonra silinir.'],
   ['Kimler işliyor', 'Bilgiler bulut hizmet sağlayıcılarımızın sunucularında saklanır ve yapay zekâ hizmet sağlayıcımız tarafından işlenir; bu sunucular yurt dışında olabilir.'],
   ['Silme ve sorular', 'Bir çocuğun hesabını ve fotoğraflarını Ayarlar → Aile bölümünden silebilirsiniz. Kendi hesabınızı Ayarlar sayfasının en altındaki “Hesabımı sil” ile silebilirsiniz. Yedeklerdeki kopyalar en geç 30 gün içinde silinir. Bilgilerinizin bir kopyasını Ayarlar → Bize yazın bölümünden isteyebilirsiniz.'],
   ['Onayınız', 'Hesap açarak 18 yaşından büyük olduğunuzu, ekleyeceğiniz çocukların velisi ya da yasal temsilcisi olduğunuzu ve bilgilerin yukarıda anlatıldığı şekilde işlenmesini kabul ettiğinizi onaylarsınız.'],
@@ -5868,6 +5869,53 @@ async function viewHeroDesign() {
    adıyla kısa bir karşılık yazabilir; ekip (yönetici hesabı) aynı sayfada gelen kutusunu görür ve "Telafio ekibi" adıyla
    cevaplar. Çocuk ve öğretmen bu sayfayı görmez. */
 const FB_CATS = { oneri: 'Öneri', sorun: 'Sorun', soru: 'Soru', tesekkur: 'Teşekkür', sikayet: 'Şikâyet', hesap: 'Hesap' };
+/* Ekran görüntüsü şifrelemesi (velinin kararı, 2026-12-24: "screenshot'ları encrypt yapabiliyor muyuz? o şekilde tutsak";
+   "bizim admin görecek bir tek"). Resim velinin tarayıcısında şifrelenir: her resme rastgele bir AES-GCM anahtarı, o da
+   DESTEK_PUB ile (RSA-OAEP) sarılır. Dosya: "TLF1", sarılı anahtarın boyu (2 bayt), sarılı anahtar, 12 baytlık IV, şifreli
+   resim. Özel anahtar yalnızca yöneticide durur (tools/destek-anahtar.mjs üretir; yönetici dosyayı panelde bir kez seçer,
+   tarayıcı dışarı verilemez biçimde saklar). Veli, saatlik görev ve depoya erişen biri dosyayı açamaz. */
+const DESTEK_PUB = { kty: 'RSA', n: '4MhK_1qFtR4ZArLir4JiFvYQDDktVkeZT1-PRVbqVS5w58bNHiARO5GScmIcn4N-Er9khTVuHWdvrVXTvV3_jgZvIfoSPl_zE44kgJcf5MCkv4beQJlTwzaM5YfrHHmi2keRB6FBoRzPLYwBHbRchpty7M2vnY_JMWsIkF83WC14Dr3xv0lKygJOEtYTtkJuSniG8tzJy8LsI7CHU53K8QmWPCggwFD2OhkAtKEdaZCP1iuC_Jst_35YmUGRvNlNE2n-ANXmWbCkmvyavISwTuerXJc278gF5w4RILSIW1YrUhuPAvtOLzZFkRjiGLigMRY8Pa-32UFqTLnEKqsUngtNWgWB_Tgwny5I_2umUqhkg-u3wiG20In4dKq0rAicsy-x3rsPl7_WRwJGn0RGkuLwpBaQf3ozU32qrH5BoFlUesWci7p4pT2zV-rP4ElSQi6zre7A_hGQs8jINZPMtOMd9iyUIMuOv7I_V04-OT2fSXYOCRyAWPuUQkO4ql0r', e: 'AQAB' };
+const DESTEK_ALG = { name: 'RSA-OAEP', hash: 'SHA-256' };
+async function destekEncrypt(blob, pubJwk = DESTEK_PUB) {
+  const pub = await crypto.subtle.importKey('jwk', { ...pubJwk, alg: 'RSA-OAEP-256', ext: true }, DESTEK_ALG, false, ['encrypt']);
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await blob.arrayBuffer()));
+  const wrapped = new Uint8Array(await crypto.subtle.encrypt(DESTEK_ALG, pub, await crypto.subtle.exportKey('raw', key)));
+  const out = new Uint8Array(6 + wrapped.length + 12 + body.length);
+  out.set([84, 76, 70, 49, wrapped.length >> 8, wrapped.length & 255]);
+  out.set(wrapped, 6); out.set(iv, 6 + wrapped.length); out.set(body, 18 + wrapped.length);
+  return new Blob([out], { type: 'application/octet-stream' });
+}
+async function destekDecrypt(buf, priv) {
+  const b = new Uint8Array(buf);
+  if (b[0] !== 84 || b[1] !== 76 || b[2] !== 70 || b[3] !== 49) throw new Error('destek_format');
+  const n = (b[4] << 8) | b[5];
+  const raw = await crypto.subtle.decrypt(DESTEK_ALG, priv, b.slice(6, 6 + n));
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']);
+  const img = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(6 + n, 18 + n) }, key, b.slice(18 + n));
+  return new Blob([img], { type: 'image/jpeg' });
+}
+// Yöneticinin özel anahtarı bu tarayıcıda (IndexedDB) dışarı verilemez biçimde durur.
+const destekDb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('telafio-destek', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('k');
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function destekKey() {
+  try {
+    const db = await destekDb();
+    return await new Promise((res) => { const q0 = db.transaction('k').objectStore('k').get('ozel'); q0.onsuccess = () => res(q0.result || null); q0.onerror = () => res(null); });
+  } catch (e) { return null; }
+}
+async function destekKeySave(file) {
+  const jwk = JSON.parse(await file.text());
+  if (jwk.n !== DESTEK_PUB.n) throw new Error('destek_anahtar');
+  const key = await crypto.subtle.importKey('jwk', jwk, DESTEK_ALG, false, ['decrypt']);
+  const db = await destekDb();
+  await new Promise((res, rej) => { const tx = db.transaction('k', 'readwrite'); tx.objectStore('k').put(key, 'ozel'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  return key;
+}
 const FB_ACTIONS = [['', 'Karar verilmedi'], ['yapilacak', 'Değişiklik gerekiyor'], ['yapildi', 'Yapıldı'], ['yok', 'Gerek yok']];
 const fbWhen = (iso) => new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function feedbackCard() {
@@ -5897,7 +5945,7 @@ async function viewFeedback() {
   try { admin = (await sb.rpc('is_admin')).data === true; } catch (e) { admin = false; }
   if (admin && !state.fbThread) return feedbackInbox();
   const owner = admin ? state.fbThread.id : state.user.id;
-  const rows = await q(sb.from('feedback_messages').select(admin ? 'id, sender, body, created_at, category, priority, summary, action' : 'id, sender, body, created_at')
+  const rows = await q(sb.from('feedback_messages').select(admin ? 'id, sender, body, created_at, category, priority, summary, action, images, images_deleted_at' : 'id, sender, body, created_at, images, images_deleted_at')
     .eq('parent_id', owner).order('created_at'));
   // Ekip velinin mesajını kendi sınıflar ve değişiklik gerekip gerekmediğini işaretler (velinin isteği, 2026-11-25).
   const sortRow = (m) => {
@@ -5920,18 +5968,74 @@ async function viewFeedback() {
   const who = (m) => (m.sender === 'veli' ? (admin ? state.fbThread.name : 'Siz') : m.sender === 'ekip' ? 'Telafio ekibi' : 'Telafio asistanı');
   const mine = (m) => (admin ? m.sender === 'ekip' : m.sender === 'veli');
   const input = h('textarea', { id: 'fb-text', rows: 4, maxlength: 2000, 'aria-label': 'Mesaj', placeholder: admin ? 'Veliye cevabınız' : 'Mesajınız' });
+  // Ekran görüntüsü (velinin isteği, 2026-12-24: "müşteri screenshot yükleyebilir mi sorun yaşarsa daha iyi anlamamız
+  // için?"): veli mesajına en çok 3 resim ekler. Resim "destek" kovasına gider, saatlik görev özel bilgiyi karartır ve
+  // soru cevaplanınca siler (supabase/feedback-images.sql). Ekip resim eklemez.
+  const shots = [];
+  const shotList = h('div', { class: 'row fb-shots', style: 'gap: 6px; flex-wrap: wrap' });
+  const shotPick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, 'aria-label': 'Ekran görüntüsü ekle' });
+  const drawShots = () => {
+    fill(shotList, shots.map((file, i) => h('span', { class: 'tag' }, h('span', { translate: 'no' }, file.name.length > 24 ? file.name.slice(0, 21) + '…' : file.name), ' ',
+      h('button', { type: 'button', class: 'ghost small', 'aria-label': 'Çıkar', onclick: () => { shots.splice(i, 1); drawShots(); } }, '×'))));
+    shotBtn.disabled = shots.length >= 3;
+  };
+  shotPick.addEventListener('change', () => {
+    for (const file of shotPick.files) if (shots.length < 3 && /^image\//.test(file.type)) shots.push(file);
+    if (shotPick.files.length && shots.length >= 3) toast('Bir mesaja en çok 3 ekran görüntüsü eklenir.');
+    shotPick.value = '';
+    drawShots();
+  });
+  const shotBtn = h('button', { type: 'button', class: 'block', onclick: () => shotPick.click() }, 'Ekran görüntüsü ekle');
+  const shotBox = admin ? null : h('div', { class: 'stack', style: 'gap: 6px' }, shotBtn, shotPick, shotList,
+    h('p', { class: 'small muted' }, '🔒 Ekran görüntüsü cihazınızda şifrelenip gönderilir; yalnızca ekibimiz açabilir, yapay zekâ görmez. Sorunuz cevaplanınca silinir. Yine de ad, okul numarası ya da yüz görünüyorsa göndermeden önce kesin ya da üstünü kapatın.'));
   const send = h('button', { class: 'primary block', onclick: async () => {
     const body = input.value.trim();
-    if (!body) return;
+    if (!body) return shots.length ? toast('Ekran görüntüsünün yanına kısa bir açıklama yazın.') : undefined;
     send.disabled = true;
     try {
-      await q(sb.from('feedback_messages').insert({ parent_id: owner, sender: admin ? 'ekip' : 'veli', body }));
+      const images = [];
+      for (const file of admin ? [] : shots) {
+        const blob = await destekEncrypt(await compressImage(file, 1600, 0.8));
+        const path = [owner, crypto.randomUUID()].join('/') + '.bin';
+        const { error } = await sb.storage.from('destek').upload(path, blob, { contentType: 'application/octet-stream' });
+        if (error) throw error;
+        images.push(path);
+      }
+      await q(sb.from('feedback_messages').insert(images.length ? { parent_id: owner, sender: 'veli', body, images } : { parent_id: owner, sender: admin ? 'ekip' : 'veli', body }));
       viewFeedback();
     } catch (e) {
       send.disabled = false;
       toast(/feedback_limit/.test(e.message || '') ? 'Bugün çok mesaj yazdınız; yarın yine yazabilirsiniz.' : 'Gönderilemedi; internetinizi kontrol edin.');
     }
   } }, 'Gönder');
+  // Mesajın ekran görüntüleri. Dosya şifrelidir: veli yalnızca kaç tane eklediğini görür; yönetici, özel anahtarı bu
+  // tarayıcıya yüklediyse resmi görür (dokununca tam boyu açılır). Silinmişse yalnızca not kalır.
+  const privKey = admin ? await destekKey() : null;
+  const shotsOf = (m) => {
+    if (m.images_deleted_at) return h('p', { class: 'small muted' }, 'Ekran görüntüsü silindi (soru cevaplandı).');
+    if (!m.images || !m.images.length) return null;
+    if (!admin) return h('p', { class: 'small muted' }, `📎 ${m.images.length} ekran görüntüsü eklendi (şifreli; yalnızca ekibimiz açabilir).`);
+    if (!privKey) return h('p', { class: 'small muted' }, `📎 ${m.images.length} ekran görüntüsü var. Görmek için aşağıdan anahtar dosyasını yükleyin.`);
+    const box = h('div', { class: 'row fb-imgs', style: 'gap: 6px; flex-wrap: wrap' });
+    m.images.forEach(async (p) => {
+      try {
+        const { data, error } = await sb.storage.from('destek').download(p);
+        if (error) throw error;
+        const url = URL.createObjectURL(await destekDecrypt(await data.arrayBuffer(), privKey));
+        box.append(h('a', { href: url, target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: 'Ekran görüntüsü' })));
+      } catch (e) { box.append(h('span', { class: 'small muted' }, 'Ekran görüntüsü açılamadı.')); }
+    });
+    return box;
+  };
+  // Yönetici özel anahtar dosyasını (.secrets/destek-ozel-anahtar.json) bu tarayıcıya bir kez yükler.
+  const keyPick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Anahtar dosyasını yükle' });
+  keyPick.addEventListener('change', async () => {
+    try { await destekKeySave(keyPick.files[0]); toast('Anahtar yüklendi.'); viewFeedback(); }
+    catch (e) { toast('Bu dosya ekran görüntülerinin anahtarı değil.'); }
+  });
+  const keyBox = admin && !privKey && rows.some((m) => m.images && m.images.length) ? h('section', { class: 'card stack', style: 'gap: 6px' },
+    h('p', { class: 'small muted' }, 'Ekran görüntüleri şifrelidir. Bu tarayıcıda görmek için anahtar dosyasını bir kez yükleyin; dosya tarayıcıdan dışarı çıkmaz.'),
+    h('button', { type: 'button', class: 'block', onclick: () => keyPick.click() }, 'Anahtar dosyasını yükle'), keyPick) : null;
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('p', { class: 'label' }, admin ? 'Geri bildirim' : 'Bize yazın'),
@@ -5941,11 +6045,13 @@ async function viewFeedback() {
       rows.length ? rows.map((m) => h('div', { class: 'fb-msg' + (mine(m) ? ' fb-mine' : '') },
         h('div', { class: 'spread small' }, h('b', {}, who(m)), h('span', { class: 'muted' }, fbWhen(m.created_at))),
         h('p', { class: 'fb-body own-text' }, m.body),
+        shotsOf(m),
         admin && m.sender === 'veli' && (m.summary || m.priority === 1) ? h('p', { class: 'small muted' },
           [m.priority === 1 ? t('Acil') : null, m.summary].filter(Boolean).join(' · ')) : null,
         admin && m.sender === 'veli' ? sortRow(m) : null))
         : h('p', { class: 'muted' }, admin ? 'Henüz mesaj yok.' : 'Henüz mesaj yok. İlk mesajınızı yazın.')),
-    h('section', { class: 'card stack', style: 'gap: 8px' }, input, send),
+    keyBox,
+    h('section', { class: 'card stack', style: 'gap: 8px' }, input, shotBox, send),
     admin ? h('button', { class: 'block', onclick: () => { state.fbThread = null; viewFeedback(); } }, 'Gelen kutusu') : null);
 }
 // Ekibin gelen kutusu: cevap bekleyenler ve acil olanlar önce.
