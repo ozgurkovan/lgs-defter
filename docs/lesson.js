@@ -6,19 +6,23 @@
    - cards: kartlar tek tek açılır; her kartta yazı, sesli okuma, gerekirse şekil (steps.js kalıpları) ve bir ara soru.
      Ara soru çözülmeden sonraki karta geçilmez; yanlışta ipucu çıkar, üçüncü yanlıştan sonra doğrusu gösterilir.
    Ara soru türleri (hepsi dokunarak): choice (şık), multi (uyanların hepsi), sort (kutulara ayır), order (sırala),
-   number (sayıyı yaz). */
+   number (sayıyı yaz).
+   listen: kartta ya da soruda dinlenecek İngilizce sözler (en çok 4; Fransa'nın İngilizce konuları, 2026-12-24).
+   Kartların metni ve şekildeki yazılar .own-text taşır: dil katmanı onları çevirmez, anlatım kendi dilinde yazılmıştır. */
 
 /* Anlatım: saf kısım (tools/test-lesson.mjs bunu dener) */
 
 const LESSON_CARD_MAX = 12, LESSON_TRIES = 3;
 const lessonStr = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : '');
 const lessonUniq = (arr) => new Set(arr.map((x) => x.toLocaleLowerCase('tr'))).size === arr.length;
+// Dinlenecek İngilizce sözler; yoksa boş dizi.
+const lessonListen = (v) => (Array.isArray(v) ? v : []).map((x) => lessonStr(x, 60)).filter(Boolean).slice(0, 4);
 // Veritabanından gelen soru: bozuksa null (kart sorusuz gösterilir, ön bilgi sorusu atlanır).
 function lessonAsk(a) {
   if (!a || typeof a !== 'object') return null;
   const q = lessonStr(a.q, 240);
   if (!q) return null;
-  const base = { q, yes: lessonStr(a.yes, 240), no: lessonStr(a.no, 240) };
+  const base = { q, yes: lessonStr(a.yes, 240), no: lessonStr(a.no, 240), listen: lessonListen(a.listen) };
   const kind = a.kind || 'choice';
   if (kind === 'choice') {
     const keys = a.choices && typeof a.choices === 'object' ? Object.keys(a.choices).filter((k) => /^[A-E]$/.test(k) && lessonStr(a.choices[k], 90)) : [];
@@ -53,7 +57,7 @@ function lessonAsk(a) {
 function lessonClean(row) {
   if (!row || typeof row !== 'object') return null;
   const cards = (Array.isArray(row.cards) ? row.cards : []).filter((c) => c && lessonStr(c.text, 600)).slice(0, LESSON_CARD_MAX)
-    .map((c) => ({ text: lessonStr(c.text, 600), fig: c.fig && typeof c.fig === 'object' ? c.fig : null, ask: lessonAsk(c.ask), extra: c.extra === true }));
+    .map((c) => ({ text: lessonStr(c.text, 600), fig: c.fig && typeof c.fig === 'object' ? c.fig : null, ask: lessonAsk(c.ask), listen: lessonListen(c.listen), extra: c.extra === true }));
   if (!cards.length) return null;
   if (cards.every((c) => c.extra)) cards.forEach((c) => { c.extra = false; }); // hepsi ayrıntı olamaz
   const pre = (Array.isArray(row.pre) ? row.pre : []).slice(0, 4)
@@ -114,6 +118,17 @@ function lessonFigImgs(el) {
   el?.querySelectorAll('img[data-img]').forEach((im) => { signedUrl('questions', im.dataset.img).then((u) => { if (u) im.src = u; }, () => {}); });
 }
 
+// Dinleme düğmeleri: İngilizce sözü cihazın İngilizce sesi okur (app.js, listenVoice); ses yoksa yalnızca yazısı durur.
+function lessonListenRow(list) {
+  if (!list?.length) return null;
+  const voice = typeof listenVoice === 'function' && listenVoice();
+  return h('div', { class: 'lesson-chips' }, list.map((x) => (voice ? h('button', { type: 'button', class: 'small step-say listen-btn', onclick: () => {
+    betaTell();
+    speechSynthesis.cancel();
+    sayWith(x, listenVoice() || voice, 0.8);
+  } }, '🔊 ', h('span', { class: 'own-text', lang: 'en', translate: 'no' }, x)) : h('span', { class: 'lesson-placed own-text', lang: 'en', translate: 'no' }, x))));
+}
+
 // Bir ara sorunun dokunmalı kutusu. done(wrongs): çözüldüğünde (ya da doğrusu gösterildiğinde) bir kez çağrılır.
 // opts.once: tek deneme (ön bilgi sorusu); yanlışta done(1, false) çağrılır ve doğrusu gösterilir.
 // opts.solved: daha önce çözüldü; bitmiş hâliyle çizilir.
@@ -121,21 +136,24 @@ function lessonAskBox(ask, done, opts = {}) {
   let wrongs = 0, finished = false;
   const msg = h('p', { class: 'lesson-msg', role: 'status', hidden: true });
   const body = h('div', { class: 'lesson-ask-body' });
-  const box = h('div', { class: 'lesson-ask' }, h('p', { class: 'lesson-q' }, ask.q), body, msg);
-  const say = (text, cls) => { msg.hidden = !text; msg.className = 'lesson-msg ' + cls; msg.textContent = text || ''; };
+  const box = h('div', { class: 'lesson-ask' }, h('p', { class: 'lesson-q own-text' }, ask.q), lessonListenRow(ask.listen), body, msg);
+  // lead: arayüzün sözü (çevrilir); own: anlatımın kendi sözü (çevrilmez).
+  const say = (lead, cls, own = '') => { msg.hidden = !lead && !own; msg.className = 'lesson-msg ' + cls; fill(msg, lead ? h('span', {}, lead) : null, lead && own ? ' ' : null, own ? h('span', { class: 'own-text' }, own) : null); };
   const finish = (ok) => {
     if (finished) return;
     finished = true;
     box.classList.add('done');
     // Üçüncü yanlıştan sonra doğrusu gösterilir ve nedeni söylenir.
-    say(ok ? (ask.yes || 'Doğru.') : (opts.once ? '' : ['Birlikte bakalım.', ask.yes || 'Doğrusu yukarıda.'].join(' ')), ok ? 'yes' : 'shown');
+    if (ok) say(ask.yes ? '' : 'Doğru.', 'yes', ask.yes);
+    else if (opts.once) say('', 'shown');
+    else say(ask.yes ? 'Birlikte bakalım.' : 'Birlikte bakalım. Doğrusu yukarıda.', 'shown', ask.yes);
     if (!opts.solved) done(wrongs, ok);
   };
   // Yanlış deneme: ipucu; tek denemelik soruda ya da üçüncü yanlışta doğrusu gösterilir.
   const miss = (reveal) => {
     wrongs++;
     if (opts.once || wrongs >= LESSON_TRIES) { reveal(); finish(false); return true; }
-    say(ask.no || 'Bir daha dene.', 'no');
+    say(ask.no ? '' : 'Bir daha dene.', 'no', ask.no);
     return false;
   };
 
@@ -143,13 +161,13 @@ function lessonAskBox(ask, done, opts = {}) {
     const btns = ask.choices.map(([k, text]) => h('button', { class: 'choice', onclick: () => {
       if (finished) return;
       if (lessonRight(ask, k)) { reveal(); finish(true); } else { btn(k).classList.add('wrong'); btn(k).disabled = true; miss(reveal); }
-    } }, h('b', {}, k), h('span', {}, text)));
+    } }, h('b', {}, k), h('span', { class: 'own-text' }, text)));
     const btn = (k) => btns[ask.choices.findIndex(([x]) => x === k)];
     const reveal = () => { btns.forEach((b) => { b.disabled = true; }); btn(ask.answer).classList.add('right'); };
     fill(body, h('div', { class: 'choices' }, btns));
     if (opts.solved) { reveal(); finish(true); }
   } else if (ask.kind === 'multi') {
-    const chips = ask.items.map((text) => h('button', { class: 'lesson-chip', 'aria-pressed': 'false', onclick: (e) => {
+    const chips = ask.items.map((text) => h('button', { class: 'lesson-chip own-text', 'aria-pressed': 'false', onclick: (e) => {
       if (finished) return;
       const b = e.currentTarget;
       b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
@@ -170,17 +188,17 @@ function lessonAskBox(ask, done, opts = {}) {
     const lists = ask.buckets.map(() => h('div', { class: 'lesson-bucket-items' }));
     const bucketBtns = ask.buckets.map((name, b) => h('button', { class: 'lesson-bucket', onclick: () => {
       if (finished || !left.length) return;
-      if (lessonSortOk(ask, left[0], b)) { place(); say('', ''); }
+      if (lessonSortOk(ask, left[0], b)) { say('', ''); place(); } // önce ipucu silinir: son maddede place() açıklamayı yazar
       else { bucketBtns[b].classList.add('shake'); setTimeout(() => bucketBtns[b].classList.remove('shake'), 400); if (miss(reveal)) return; }
-    } }, h('b', {}, name), lists[b]));
+    } }, h('b', { class: 'own-text' }, name), lists[b]));
     const place = () => {
       const i = left.shift();
-      lists[ask.items[i].b].append(h('span', { class: 'lesson-placed' }, ask.items[i].t));
+      lists[ask.items[i].b].append(h('span', { class: 'lesson-placed own-text' }, ask.items[i].t));
       paint();
       if (!left.length) finish(true);
     };
-    const paint = () => fill(now, left.length ? [h('span', { class: 'small muted' }, `Bu hangi kutuya? (kalan ${left.length})`), h('span', { class: 'lesson-item' }, ask.items[left[0]].t)] : null);
-    const reveal = () => { while (left.length) { const i = left.shift(); lists[ask.items[i].b].append(h('span', { class: 'lesson-placed' }, ask.items[i].t)); } paint(); };
+    const paint = () => fill(now, left.length ? [h('span', { class: 'small muted' }, `Bu hangi kutuya? (kalan ${left.length})`), h('span', { class: 'lesson-item own-text' }, ask.items[left[0]].t)] : null);
+    const reveal = () => { while (left.length) { const i = left.shift(); lists[ask.items[i].b].append(h('span', { class: 'lesson-placed own-text' }, ask.items[i].t)); } paint(); };
     paint();
     fill(body, now, h('div', { class: 'lesson-buckets' }, bucketBtns));
     if (opts.solved) { reveal(); finish(true); }
@@ -189,10 +207,10 @@ function lessonAskBox(ask, done, opts = {}) {
     const row = h('ol', { class: 'lesson-ordered' });
     const pool = h('div', { class: 'lesson-chips' });
     const btns = new Map();
-    const put = (i) => { row.append(h('li', {}, ask.items[i])); btns.get(i)?.remove(); placed++; };
+    const put = (i) => { row.append(h('li', { class: 'own-text' }, ask.items[i])); btns.get(i)?.remove(); placed++; };
     const reveal = () => { while (placed < ask.items.length) put(placed); };
     for (const i of lessonShuffle(ask.items.length, Math.random, true)) {
-      const b = h('button', { class: 'lesson-chip', onclick: () => {
+      const b = h('button', { class: 'lesson-chip own-text', onclick: () => {
         if (finished) return;
         if (lessonOrderOk(ask, placed, i)) { put(i); say('', ''); if (placed === ask.items.length) finish(true); }
         else { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); miss(reveal); }
@@ -211,7 +229,7 @@ function lessonAskBox(ask, done, opts = {}) {
       else if (miss(reveal)) check.hidden = true;
     } }, 'Kontrol et');
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') check.click(); });
-    fill(body, h('div', { class: 'row lesson-num-row' }, input, ask.unit ? h('span', { class: 'muted' }, ask.unit) : null, check));
+    fill(body, h('div', { class: 'row lesson-num-row' }, input, ask.unit ? h('span', { class: 'muted own-text' }, ask.unit) : null, check));
     if (opts.solved) { reveal(); check.hidden = true; finish(true); }
   }
   return box;
@@ -259,9 +277,9 @@ function lessonView(lesson, opts = {}) {
       const brush = () => {
         const name = st.pre.topic_id ? opts.preLesson?.(st.pre.topic_id) : null;
         // Temelin anlatımında da şekil olabilir (velinin isteği: "biraz daha görsel olsaydı").
-        const figHtml = stepFigure(st.pre.fig, comma), fig = figHtml ? h('div', { class: 'step-fig' }) : null;
+        const figHtml = stepFigure(st.pre.fig, comma), fig = figHtml ? h('div', { class: 'step-fig own-text' }) : null;
         if (fig) { fig.innerHTML = figHtml; lessonFigImgs(fig); }
-        fill(extra, h('div', { class: 'note lesson-brush' }, h('b', {}, 'Sorun değil, buradan başlayalım.'), h('p', {}, st.pre.brush), fig),
+        fill(extra, h('div', { class: 'note lesson-brush' }, h('b', {}, 'Sorun değil, buradan başlayalım.'), h('p', { class: 'own-text' }, st.pre.brush), fig),
           name && opts.onPre ? h('button', { class: 'block', onclick: () => opts.onPre(st.pre.topic_id, at + 1) }, `📖 Önce bunu öğrenelim: ${name}`) : null);
       };
       next.hidden = !was;
@@ -275,7 +293,7 @@ function lessonView(lesson, opts = {}) {
       fill(box, bar, h('p', { class: 'label' }, 'Başlamadan önce küçük bir soru'), ask, extra, h('div', { class: 'row' }, back), next,
         flag('pre:' + (lesson.pre.indexOf(st.pre) + 1), st.pre.ask.q, true));
     } else if (st.type === 'card') {
-      const c = st.card, figHtml = stepFigure(c.fig, comma), fig = figHtml ? h('div', { class: 'step-fig' }) : null;
+      const c = st.card, figHtml = stepFigure(c.fig, comma), fig = figHtml ? h('div', { class: 'step-fig own-text' }) : null;
       if (fig) { fig.innerHTML = figHtml; lessonFigImgs(fig); }
       const was = solved.has(at);
       next.disabled = !!c.ask && !was;
@@ -290,12 +308,12 @@ function lessonView(lesson, opts = {}) {
       fill(box, bar,
         h('div', { class: 'spread' }, h('span', { class: 'label' }, `Kart ${cardNo} / ${cardAll}`),
           canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(c.text) }, '🔊', betaTag()) : null),
-        h('p', { class: 'lesson-text' }, c.text), fig, ask,
+        h('p', { class: 'lesson-text own-text' }, c.text), lessonListenRow(c.listen), fig, ask,
         wait, next, h('div', { class: 'spread' }, h('div', { class: 'row' }, back), more),
         flag('card:' + (lesson.cards.indexOf(c) + 1), (c.ask ? c.ask.q + ' || ' : '') + c.text, !!c.ask));
     } else {
       fill(box, bar, h('div', { class: 'lesson-end stack' }, h('p', { class: 'big' }, '🎉'), h('h2', {}, 'Anlatımı bitirdin'),
-        lesson.summary ? h('p', { class: 'muted' }, lesson.summary) : null),
+        lesson.summary ? h('p', { class: 'muted own-text' }, lesson.summary) : null),
         opts.onDone ? h('button', { class: 'primary block', onclick: opts.onDone }, opts.doneLabel || 'Bu konudan soru çöz') : null,
         // Kısa yoldan bitiren çocuk isterse bütün kartlarla baştan okur.
         h('button', { class: 'block', onclick: () => { const short = path === 'short'; solved.clear(); missedPre.clear(); if (short) widen(); move(short ? step(lesson.pre.length - 1, 1) : 0); } },

@@ -690,8 +690,10 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .lesson-chip.right { border-color: var(--green); background: var(--green-soft); color: var(--ink); opacity: 1; }
 .lesson-now { display: flex; flex-direction: column; align-items: center; gap: 4px; align-self: stretch; min-height: 64px; }
 .lesson-item { padding: 8px 18px; border-radius: 22px; background: var(--ink); color: var(--paper); font-size: 1.15rem; font-weight: 700; animation: step-in 0.3s ease-out; }
-.lesson-buckets { display: flex; gap: 8px; align-self: stretch; }
-.lesson-bucket { flex: 1; min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 8px 4px; border-radius: 14px; border-width: 2px; }
+.lesson-buckets { display: flex; gap: 6px; align-self: stretch; }
+.lesson-bucket { flex: 1; min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 8px 2px; min-width: 0; border-radius: 14px; border-width: 2px; }
+/* Üç kutuda uzun başlık ("Interrogative") telefonda sığsın. */
+.lesson-buckets:has(> :nth-child(3)) > .lesson-bucket { font-size: 0.8rem; }
 .lesson-bucket-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .lesson-placed { padding: 2px 8px; border-radius: 10px; background: var(--green-soft); color: var(--green); font-size: 0.85rem; font-weight: 600; }
 .lesson-ordered { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
@@ -717,6 +719,7 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .step-row p { margin: 0; flex: 1; line-height: 1.5; }
 .step-say { flex: none; padding: 0 6px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .step-say .beta-tag { margin-left: 0; }
+.lesson-chips .listen-btn { flex: 0 1 auto; max-width: 100%; text-align: left; } /* uzun cümle satır kırar */
 /* Deneme aşamasındaki özelliğin küçük etiketi (steps.js: betaTag). */
 .beta-tag {
   display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 6px; vertical-align: middle;
@@ -724,10 +727,12 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
   background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber);
 }
 .step-fig { margin-top: 6px; }
+.step-fig:has(> .step-table) { overflow-x: auto; }
 .step-svg { display: block; width: 100%; max-width: 360px; height: auto; }
 .step-table { border-collapse: collapse; font-size: 0.9rem; }
 .step-table { max-width: 100%; }
-.step-table th, .step-table td { border: 1px solid var(--rule); padding: 4px 8px; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+/* Sözcük ortadan bölünmesin ("Kuvve-t"); sığmayan tablo kendi içinde kayar. */
+.step-table th, .step-table td { border: 1px solid var(--rule); padding: 4px 5px; text-align: center; white-space: normal; overflow-wrap: break-word; }
 .step-table th { background: #EEF4FF; }
 .step-mark { margin: 0; padding: 8px 10px; border-radius: 8px; background: #FFFBEA; line-height: 1.6; }
 .step-icons { display: flex; flex-direction: column; gap: 8px; }
