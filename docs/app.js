@@ -5881,11 +5881,12 @@ function feedbackCard() {
   // Ekip hesabında (yönetici) aynı kart ekip panelini açar: velilerin yazdıkları ve "Kilidi aç" istekleri.
   sb.rpc('is_admin').then(({ data }) => {
     if (data !== true) return;
-    sb.rpc('feedback_inbox').then(({ data: rows }) => {
-      const n = (rows || []).filter((r) => r.waiting).length;
+    Promise.all([sb.rpc('feedback_inbox'), sb.rpc('admin_reported_questions').then((x) => x, () => ({ data: [] }))]).then(([{ data: rows }, { data: asked }]) => {
+      const n = (rows || []).filter((r) => r.waiting).length, nq = (asked || []).length;
       fill(box, h('h2', {}, 'Ekip paneli'),
         h('p', { class: 'small muted' }, 'Velilerin yazdıkları ve "Kilidi aç" istekleri.'),
         n ? h('p', { class: 'small fb-new' }, `${n} yazışma cevabınızı bekliyor.`) : null,
+        nq ? h('p', { class: 'small fb-new' }, `${nq} soru kararınızı bekliyor.`) : null,
         h('button', { class: 'primary block', onclick: () => { state.fbThread = null; go('feedback'); } }, 'Paneli aç'));
     }, () => {});
   }, () => {});
@@ -5949,13 +5950,51 @@ async function viewFeedback() {
 }
 // Ekibin gelen kutusu: cevap bekleyenler ve acil olanlar önce.
 async function feedbackInbox() {
-  const [rows, asks, todo, invites, books] = await Promise.all([
+  const [rows, asks, todo, invites, books, reported] = await Promise.all([
     q(sb.rpc('feedback_inbox')).then((x) => x || []),
     sb.rpc('admin_unlock_requests').then(({ data }) => data || [], () => []),
     sb.rpc('feedback_todo').then(({ data }) => data || [], () => []),
     sb.rpc('admin_invites').then(({ data }) => data || [], () => []),
     sb.rpc('admin_books').then(({ data }) => data || [], () => []),
+    sb.rpc('admin_reported_questions').then(({ data }) => data || [], () => []),
   ]);
+  // Üçüncü kez bildirilen sorular (velinin isteği, 2026-12-24: ilk bildirime saatlik görev, ikincisine başka bir model
+  // bakar; "yine sorun bildirilirse bizim adminin haberi olsun, o baksın soruya"). Soru kapalıdır; karar burada verilir.
+  const decide = async (x, open) => {
+    const sure = await askDialog({
+      title: open ? 'Soru yeniden açılsın mı?' : 'Soru kapalı kalsın mı?',
+      text: open ? 'Soru doğru sayılır ve çocuklara yeniden sorulur. Yine bildirilirse yine size gelir.' : 'Soru hatalı sayılır ve bir daha sorulmaz.',
+      actions: [{ label: open ? 'Evet, aç' : 'Evet, kapalı kalsın', value: true, cls: 'block' }, { label: 'Vazgeç', value: false, cls: 'block' }],
+      cancel: false,
+    });
+    if (!sure) return;
+    try {
+      if ((await q(sb.rpc('admin_question_decide', { qid: x.question_id, open }))) !== true) throw new Error('yetki');
+      toast(open ? 'Soru yeniden açıldı.' : 'Soru kapalı kalacak.');
+      feedbackInbox();
+    } catch (e) { toast('Kaydedilemedi.'); }
+  };
+  const kindName = (k) => t((FEEDBACK_KINDS.find(([v]) => v === k) || [k, k])[1]);
+  const verdictName = { soru_dogru: 'doğru bulundu', soru_hatali: 'hatalı bulundu', not_alindi: 'not alındı' };
+  const reportedBox = reported.length ? h('section', { class: 'card stack fb-reported', style: 'gap: 8px' },
+    h('h2', {}, 'Kararınızı bekleyen sorular'),
+    h('p', { class: 'small muted' }, 'Bu sorular iki kez kontrol edilip açıldı, sonra yeniden bildirildi. Şu an kapalılar. Soruya bakın ve karar verin.'),
+    reported.map((x) => h('div', { class: 'stack', style: 'gap: 6px; padding-top: 8px; border-top: 1px solid var(--rule)' },
+      h('p', { class: 'small muted', translate: 'no' }, [x.curriculum, x.grade != null ? `${x.grade}` : null, x.subject, x.topic].filter(Boolean).join(' · ')),
+      h('p', { class: 'own-text', translate: 'no', style: 'white-space: pre-wrap' }, x.stem),
+      x.has_image ? h('p', { class: 'small muted' }, 'Bu sorunun resmi var; resim burada gösterilmez.') : null,
+      h('div', { class: 'stack small', translate: 'no', style: 'gap: 2px' }, Object.entries(x.choices || {}).map(([k, v]) =>
+        h('div', k === x.answer ? { style: 'font-weight: 600' } : {}, `${k === x.answer ? '✓ ' : ''}${k}) ${v}`))),
+      x.solution ? h('p', { class: 'small muted own-text', translate: 'no', style: 'white-space: pre-wrap' }, x.solution) : null,
+      h('div', { class: 'stack small', style: 'gap: 4px' }, (x.reports || []).map((f) => h('div', {},
+        h('b', { class: 'num' }, `${f.round}. `), kindName(f.kind),
+        f.waiting ? h('span', { class: 'tag amber' }, 'Sizi bekliyor') : f.verdict ? h('span', { class: 'muted' }, ' · ', t(verdictName[f.verdict] || f.verdict)) : null,
+        f.checked_model ? h('span', { class: 'muted', translate: 'no' }, ` · ${f.checked_model}`) : null,
+        h('span', { class: 'muted' }, ` · ${fbWhen(f.created_at)}`),
+        f.note ? h('div', { class: 'own-text', translate: 'no' }, `“${f.note}”`) : null))),
+      h('div', { class: 'row', style: 'gap: 6px; flex-wrap: wrap' },
+        h('button', { class: 'small', onclick: () => decide(x, true) }, 'Soru doğru, aç'),
+        h('button', { class: 'small', onclick: () => decide(x, false) }, 'Hatalı, kapalı kalsın'))))) : null;
   // Kitap kataloğu (velinin isteği, 2026-11-30: "kitapları ve sorularını tutmalıyız, verify ettik mi aynı soruları
   // sorarız"): bir kitabın soruları bir kez yazılır, sonraki çocuklara aynıları verilir. Ekip soruları okur ve onaylar.
   const bookBox = books.length ? h('section', { class: 'card stack fb-books', style: 'gap: 8px' },
@@ -6031,6 +6070,7 @@ async function feedbackInbox() {
       todo.map((x) => h('button', { class: 'ghost fb-row', style: 'text-align: left', onclick: () => { state.fbThread = { id: x.parent_id, name: x.name }; viewFeedback(); } },
         h('span', { class: 'small own-text' }, [FB_CATS[x.category] && t(FB_CATS[x.category]), x.text].filter(Boolean).join(' · ')),
         h('span', { class: 'small muted own-text' }, ` · ${x.name} · ${fbWhen(x.created_at)}`)))) : null,
+    reportedBox,
     inviteBox,
     bookBox,
     h('h2', {}, 'Geri bildirimler'),
