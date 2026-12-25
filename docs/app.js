@@ -565,7 +565,7 @@ function homeReads(grade) {
     later: laterItems(),
     main: Promise.all([
       dueItems('mistake'), dueItems('topic'),
-      q(sb.from('reviews').select('id, track, correct, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00')),
+      q(sb.from('reviews').select('id, track, correct, duration_sec, questions(subject)').eq('student_id', sid()).eq('voided', false).gte('answered_at', localDate() + 'T00:00:00')),
       q(sb.from('exam_questions').select('id').eq('student_id', sid()).neq('outcome', 'dogru')
         .is('student_reason', null).not('diagnosis_cause', 'is', null)),
       unreadReplies(),
@@ -1512,6 +1512,10 @@ async function viewHome() {
   }
   const bilsemDone = todayCount.filter((r) => r.questions?.subject === 'bilsem' && (r.track === 'topic' || r.track === 'extra')).length;
   state.cache = { mistake, topic, extra, bilsem };
+  // Inside the family's tablet lock app: tell it how much of today's work is left (plan.js).
+  if (state.profile?.role === 'student' && state.profile.id === p?.id) {
+    lockTell(lockDayReport(state.profile, localDate(), [...mistake.entries, ...topic.entries, ...bilsem.entries], todayCount));
+  }
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';

@@ -90,7 +90,24 @@ const planBooksLeft = (info) => (!info?.uploads ? 0 : info.books_month == null ?
 const heroGamesOn = (p) => p?.hero_games !== false;
 const typingGameOn = (p) => p?.typing_game !== false;
 
+/* Tablet lock (tablet-lock/): when Telafio runs inside the family's Android lock app, the student home page tells the app
+   how much of today's work is left; the app opens the tablet when nothing is left. Counted: due mistake and topic reviews
+   (BİLSEM topic reviews too). Not counted: extra practice and book questions. Finishing counts, being right does not; but
+   answers given too fast to have read the question ("rushed") leave the decision to the parent. In a normal browser
+   nothing happens. */
+const LOCK_FAST_SECONDS = 5;
+// entries: today's remaining sessions; rows: today's reviews ({ track, correct, duration_sec }).
+function lockDayReport(student, day, entries, rows) {
+  const due = (rows || []).filter((r) => r && (r.track === 'mistake' || r.track === 'topic'));
+  const fast = due.filter((r) => !r.correct && r.duration_sec != null && r.duration_sec < LOCK_FAST_SECONDS).length;
+  return { type: 'day', student: student.id, name: student.display_name || '', day,
+    left: (entries || []).filter((e) => e && !e.extra).length, done: due.length, rushed: fast >= 3 && fast * 4 >= due.length };
+}
 /* Plan: ekran */
+// TelafioLock is added to the page by the lock app only.
+function lockTell(report) {
+  try { window.TelafioLock?.postMessage(JSON.stringify(report)); } catch (e) { console.error('Tablet lock message failed', e); }
+}
 // Seçili öğrencinin planı; bir dakika hatırlanır. Okunamazsa sınırsız (uygulama kilitlenmesin).
 async function planInfo(force = false) {
   const id = sid();
