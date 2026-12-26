@@ -19,7 +19,13 @@
    benzetme, karışık kelimelerden cümle. Provada çocuk ekranın başına geçer, yetişkin uygulayıcı gibi yanında durur: yönergeyi
    söyler, yardım etmez, doğru yanlış demez. Ekran görevlerinin puanını uygulama yazar (2 = bizim koyduğumuz hedefe ulaştı,
    1 = yaklaştı, 0 = bugün olmadı; hedef sınavın ölçüsü değildir). Yalnızca görev TÜRÜ alınır: şekiller, diziler ve
-   labirentler her seferinde yeniden üretilir, sorular bize aittir. Eski açık uçlu sorular "Konuşma çalışması" olarak durur. */
+   labirentler her seferinde yeniden üretilir, sorular bize aittir. Eski açık uçlu sorular "Konuşma çalışması" olarak durur.
+   Değişen prova (velinin sözü, 2026-12-26: "sözlü sınav için başka soru tipi yok mu bilsem için hep aynı şeyler geliyor soru
+   olarak"; "yok mu youtube'da falan?"): prova her gün aynı on görevi aynı sırayla getiriyordu. Bu yıl (2026) yayımlanan
+   mülakat hazırlık videolarında geçen görev TÜRLERİ eklendi (yalnızca tür; sorular bize ait ya da üretilir): eş ve zıt
+   anlam, karışık hecelerden kelime (sözlü); konum hafızası, görsel sayı hafızası, ayna görüntüsü, görsel ilişki, sayı dizisi
+   (ekran). Dinleme, farklı olanı bulma, kelime tekrarı ve deyim de provaya girer. Prova artık iki havuzdan (11 sözlü, 10
+   ekran) beşer görev seçer; en uzun süredir yapılmayan tür öne alınır (oralProva), böylece art arda iki prova aynı olmaz. */
 
 /* Sözlü çalışma: saf kısım */
 const ORAL_KINDS = {
@@ -46,14 +52,26 @@ const ORAL_KINDS = {
   resim: { name: 'Resim sıralama', screen: true },
   renk: { name: 'Renk-kelime', screen: true, secs: 45, base: [8, 11, 14] },
   labirent: { name: 'Labirent', screen: true, adapt: true, start: [5, 6, 7], min: 4, max: 10, secs: 120, fast: 60 },
+  // 2026-12-26 ("hep aynı şeyler geliyor"; "yok mu youtube'da falan?"): bu yılın mülakat hazırlık videolarındaki türler.
+  // İki sözlü tür ve beş ekran görevi. Şıklı süreli görevlerde (ayna, ilgi, oruntu) base yine bizim hedefimizdir.
+  zit: { name: 'Eş ve zıt anlam', right: 'Doğru söyledi' },
+  hece: { name: 'Karışık hecelerden kelime', right: 'Kelimeyi buldu' },
+  konum: { name: 'Konum hafızası', screen: true, adapt: true, start: [3, 4, 4], max: 8 },
+  sayigor: { name: 'Görsel sayı hafızası', screen: true, adapt: true, start: [3, 4, 4], max: 8 },
+  ayna: { name: 'Ayna görüntüsü', screen: true, secs: 60, base: [4, 5, 6], grid: [3, 3, 4] },
+  ilgi: { name: 'Görsel ilişki', screen: true, secs: 45, base: [6, 8, 10] },
+  oruntu: { name: 'Sayı dizisi', screen: true, secs: 90, base: [3, 4, 5] },
 };
 // Bir çalışmadaki sıra: kolay bir tekrar sorusuyla başlar (ilk başarı), sözlü türler dönüşümlü gelir. On iki türün her biri
 // bir kez. Bedava planda 10 soru geldiği için baştaki sayı tekrarından sonrası her çalışma gününde bir kaydırılır
 // (oralBuild): hiçbir tür hep dışarıda kalmaz.
 const ORAL_ORDER = ['sayi', 'benzerlik', 'dinle', 'neden', 'ters', 'fark', 'sirala', 'anlat', 'dizi', 'deyim', 'benzetme', 'kelime'];
 const ORAL_SESSION = 12;
-// Prova: sözlü görevle ekran görevi dönüşümlü; on görev (bedava planın günlük sınırı da 10). İlk görev yine sayı tekrarı.
-const ORAL_PROVA = ['sayi', 'sifre', 'benzetme', 'tani', 'ters', 'resim', 'bilgi', 'renk', 'cumle', 'labirent'];
+// Prova: sözlü görevle ekran görevi dönüşümlü; on görev (bedava planın günlük sınırı da 10).
+// 2026-12-26: sabit on görev yerine iki havuz; her provada her havuzdan beşer tür seçilir (oralProva).
+const ORAL_PROVA_TALK = ['sayi', 'benzetme', 'ters', 'bilgi', 'cumle', 'zit', 'hece', 'dinle', 'fark', 'dizi', 'deyim'];
+const ORAL_PROVA_SCREEN = ['sifre', 'tani', 'resim', 'renk', 'labirent', 'konum', 'sayigor', 'ayna', 'ilgi', 'oruntu'];
+const ORAL_PROVA_N = 10;
 const ORAL_RATING = { 2: 'Tam cümleyle anlattı', 1: 'Kısa cevap verdi', 0: 'Bugün olmadı' };
 const ORAL_SCREEN_RATING = { 2: 'Hedefe ulaştı', 1: 'Yaklaştı', 0: 'Bugün olmadı' };
 // Ekran görevlerinin şekilleri ve renkleri (tanıma: 6 şekil × 6 renk = 36 ayrı şekil; şifre: tek renk).
@@ -68,6 +86,11 @@ const ORAL_SAY = {
   resim: 'Bu dört kart bir olayı anlatıyor ama sırası karışık. En önce olana, sonra olana, en son olana diye sırayla dokun.',
   renk: 'Ekranda renk adları yazacak. Yazının ne dediğine değil, hangi renkle yazıldığına bak ve o renkteki yuvarlağa dokun. Hızlı ama dikkatli ol.',
   labirent: 'Yeşil noktadan yıldıza giden yolu bul. Parmağını yeşil noktaya koy ve duvarlardan geçmeden yıldıza kadar sürükle.',
+  konum: 'Şimdi karelerin bazılarında yıldız göreceksin. Yerlerine iyi bak, çünkü sonra kaybolacaklar. Ardından yıldızların durduğu karelere dokunacaksın.',
+  sayigor: 'Ekranda kısa bir süre bir sayı görünecek, sonra kaybolacak. Aklında tut; kaybolunca aynı sayıyı rakamlara dokunarak yaz.',
+  ayna: 'Solda bir şekil var; ortadaki çizgi bir ayna. Şeklin aynadaki görüntüsü hangisiyse ona dokun. Süre bitene kadar hızlı ama dikkatli devam et.',
+  ilgi: 'Üstte bir resim, altta dört resim çıkacak. Alttakilerden üstteki resimle en çok ilgisi olana dokun. Hızlı ama dikkatli ol.',
+  oruntu: 'Sayılar bir kurala göre dizilmiş. Soru işaretinin yerine hangi sayı gelmeli? Kuralı bul ve doğru sayıya dokun. Sorular gittikçe zorlaşır; acele etme.',
 };
 const ORAL_COLOR = { 2: 'var(--green)', 1: 'var(--amber)', 0: 'var(--muted, #999)' };
 
@@ -92,6 +115,13 @@ const ORAL_TIP = {
   resim: 'Kartları çocuk okuyamıyorsa bir kez siz okuyun. Sırayı söylemeyin; "Baştan diz" ile fikrini değiştirebilir.',
   renk: 'İlk birkaç denemede yazıyı okuyup yanlış renge dokunması olağandır. Durdurmayın, düzeltmeyin; süre bitince geçin.',
   labirent: 'Çıkmaza girerse parmağını geri sürükleyerek dönebilir. Yolu göstermeyin. İki dakikada bitmezse görev kendiliğinden kapanır; bunu sorun etmeyin.',
+  zit: 'Soruyu bir kez okuyun, 10 saniye kadar bekleyin. Aynı anlama gelen başka bir kelime de doğrudur. Bilmiyorsa cevabı o an söylemeyin; çalışma bitince birlikte konuşursunuz.',
+  hece: 'Heceleri aralarında kısa durarak, düz bir sesle ve yalnızca bir kez okuyun. Çocuk heceleri aklında tutup doğru sıraya koyar; kâğıt kalem kullanmaz.',
+  konum: 'Yıldızlar görünürken konuşmayın, parmağınızla göstermeyin. Çocuk yerleri parmağıyla havada izleyebilir; bu iyi bir yoldur.',
+  sayigor: 'Sayı görünürken siz okumayın; çocuk kendi kendine fısıldayabilir. Yanlış yazdıysa "Sil" ile düzeltebilir.',
+  ayna: 'Telefonu çevirmesine ya da elini ayna gibi tutmasına karışmayın. Durdurmayın, düzeltmeyin; süre bitince geçin.',
+  ilgi: 'Resimlerin adını siz söylemeyin. Görev bitince bir ikisini "Neden onu seçtin?" diye sorabilirsiniz; aradaki bağı cümleyle anlatması iyi bir alıştırmadır.',
+  oruntu: 'Kuralı söylemeyin, ipucu vermeyin. İlk sorular kolaydır, sonrakiler zorlaşır; hepsine yetişmesi beklenmez.',
 };
 
 // [anahtar, sesli okunacak soru, iyi bir cevapta ne olur]
@@ -454,7 +484,88 @@ const ORAL_BANK = {
     ['hediye', 'Şu kelimelerle bir cümle kur: arkadaşıma … hediye … bir … hazırladım', 'Arkadaşıma bir hediye hazırladım.'],
     ['ruzgar', 'Şu kelimelerle bir cümle kur: rüzgâr … yaprakları … savurdu … kuru', 'Rüzgâr kuru yaprakları savurdu.'],
   ],
+  // Eş ve zıt anlam (2026-12-26): bu yılın mülakat hazırlık videolarında ayrı ayrı işlenen iki tür; kelimeler 1-3. sınıf düzeyi.
+  zit: [
+    ['zit-sicak', '"Sıcak" kelimesinin zıt anlamlısı nedir?', 'Soğuk.'],
+    ['zit-uzun', '"Uzun" kelimesinin zıt anlamlısı nedir?', 'Kısa.'],
+    ['zit-erken', '"Erken" kelimesinin zıt anlamlısı nedir?', 'Geç.'],
+    ['zit-agir', '"Ağır" kelimesinin zıt anlamlısı nedir?', 'Hafif.'],
+    ['zit-dolu', '"Dolu" kelimesinin zıt anlamlısı nedir?', 'Boş.'],
+    ['zit-temiz', '"Temiz" kelimesinin zıt anlamlısı nedir?', 'Kirli (pis).'],
+    ['zit-hizli', '"Hızlı" kelimesinin zıt anlamlısı nedir?', 'Yavaş.'],
+    ['zit-yukari', '"Yukarı" kelimesinin zıt anlamlısı nedir?', 'Aşağı.'],
+    ['zit-islak', '"Islak" kelimesinin zıt anlamlısı nedir?', 'Kuru.'],
+    ['zit-genis', '"Geniş" kelimesinin zıt anlamlısı nedir?', 'Dar.'],
+    ['zit-kalin', '"Kalın" kelimesinin zıt anlamlısı nedir?', 'İnce.'],
+    ['zit-zor', '"Zor" kelimesinin zıt anlamlısı nedir?', 'Kolay.'],
+    ['zit-eski', '"Eski" kelimesinin zıt anlamlısı nedir?', 'Yeni.'],
+    ['zit-cesur', '"Cesur" kelimesinin zıt anlamlısı nedir?', 'Korkak.'],
+    ['zit-comert', '"Cömert" kelimesinin zıt anlamlısı nedir?', 'Cimri.'],
+    ['zit-uzak', '"Uzak" kelimesinin zıt anlamlısı nedir?', 'Yakın.'],
+    ['es-okul', '"Okul" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Mektep.'],
+    ['es-cevap', '"Cevap" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Yanıt.'],
+    ['es-siyah', '"Siyah" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Kara.'],
+    ['es-beyaz', '"Beyaz" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Ak.'],
+    ['es-hediye', '"Hediye" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Armağan.'],
+    ['es-doktor', '"Doktor" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Hekim.'],
+    ['es-misafir', '"Misafir" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Konuk.'],
+    ['es-yil', '"Yıl" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Sene.'],
+    ['es-kelime', '"Kelime" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Sözcük.'],
+    ['es-yasli', '"Yaşlı" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'İhtiyar.'],
+    ['es-zengin', '"Zengin" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Varlıklı (varsıl).'],
+    ['es-kalp', '"Kalp" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Yürek.'],
+    ['es-ruzgar', '"Rüzgâr" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Yel.'],
+    ['es-hikaye', '"Hikâye" kelimesiyle aynı anlama gelen başka bir kelime söyle.', 'Öykü.'],
+  ],
+  // Karışık hecelerden kelime (2026-12-26): heceler karışık sırayla okunur; cevapta kelime ve doğru hece sırası durur.
+  hece: [
+    ['kelebek', 'Şu heceleri birleştir, hangi kelime oluyor: bek … ke … le', 'kelebek (ke-le-bek)'],
+    ['pencere', 'Şu heceleri birleştir, hangi kelime oluyor: re … pen … ce', 'pencere (pen-ce-re)'],
+    ['tebesir', 'Şu heceleri birleştir, hangi kelime oluyor: be … şir … te', 'tebeşir (te-be-şir)'],
+    ['karinca', 'Şu heceleri birleştir, hangi kelime oluyor: ca … ka … rın', 'karınca (ka-rın-ca)'],
+    ['portakal', 'Şu heceleri birleştir, hangi kelime oluyor: ta … kal … por', 'portakal (por-ta-kal)'],
+    ['merdiven', 'Şu heceleri birleştir, hangi kelime oluyor: ven … mer … di', 'merdiven (mer-di-ven)'],
+    ['bisiklet', 'Şu heceleri birleştir, hangi kelime oluyor: sik … let … bi', 'bisiklet (bi-sik-let)'],
+    ['ogretmen', 'Şu heceleri birleştir, hangi kelime oluyor: men … öğ … ret', 'öğretmen (öğ-ret-men)'],
+    ['domates', 'Şu heceleri birleştir, hangi kelime oluyor: ma … tes … do', 'domates (do-ma-tes)'],
+    ['ucurtma', 'Şu heceleri birleştir, hangi kelime oluyor: çurt … ma … u', 'uçurtma (u-çurt-ma)'],
+    ['dondurma', 'Şu heceleri birleştir, hangi kelime oluyor: ma … don … dur', 'dondurma (don-dur-ma)'],
+    ['cekirge', 'Şu heceleri birleştir, hangi kelime oluyor: kir … ge … çe', 'çekirge (çe-kir-ge)'],
+    ['zurafa', 'Şu heceleri birleştir, hangi kelime oluyor: fa … zü … ra', 'zürafa (zü-ra-fa)'],
+    ['papatya', 'Şu heceleri birleştir, hangi kelime oluyor: pat … ya … pa', 'papatya (pa-pat-ya)'],
+    ['semsiye', 'Şu heceleri birleştir, hangi kelime oluyor: ye … şem … si', 'şemsiye (şem-si-ye)'],
+    ['hastane', 'Şu heceleri birleştir, hangi kelime oluyor: ta … ne … has', 'hastane (has-ta-ne)'],
+    ['oyuncak', 'Şu heceleri birleştir, hangi kelime oluyor: cak … o … yun', 'oyuncak (o-yun-cak)'],
+    ['yumurta', 'Şu heceleri birleştir, hangi kelime oluyor: mur … ta … yu', 'yumurta (yu-mur-ta)'],
+    ['kardelen', 'Şu heceleri birleştir, hangi kelime oluyor: len … kar … de', 'kardelen (kar-de-len)'],
+    ['fotograf', 'Şu heceleri birleştir, hangi kelime oluyor: toğ … raf … fo', 'fotoğraf (fo-toğ-raf)'],
+    ['cikolata', 'Şu heceleri birleştir, hangi kelime oluyor: la … çi … ta … ko', 'çikolata (çi-ko-la-ta)'],
+    ['helikopter', 'Şu heceleri birleştir, hangi kelime oluyor: kop … he … ter … li', 'helikopter (he-li-kop-ter)'],
+    ['kutuphane', 'Şu heceleri birleştir, hangi kelime oluyor: ha … kü … ne … tüp', 'kütüphane (kü-tüp-ha-ne)'],
+    ['televizyon', 'Şu heceleri birleştir, hangi kelime oluyor: viz … te … yon … le', 'televizyon (te-le-viz-yon)'],
+    ['kaplumbaga', 'Şu heceleri birleştir, hangi kelime oluyor: ba … kap … ğa … lum', 'kaplumbağa (kap-lum-ba-ğa)'],
+    ['salatalik', 'Şu heceleri birleştir, hangi kelime oluyor: ta … sa … lık … la', 'salatalık (sa-la-ta-lık)'],
+    ['ayakkabi', 'Şu heceleri birleştir, hangi kelime oluyor: ka … a … bı … yak', 'ayakkabı (a-yak-ka-bı)'],
+    ['bilgisayar', 'Şu heceleri birleştir, hangi kelime oluyor: sa … bil … yar … gi', 'bilgisayar (bil-gi-sa-yar)'],
+    ['limonata', 'Şu heceleri birleştir, hangi kelime oluyor: na … li … ta … mo', 'limonata (li-mo-na-ta)'],
+    ['gokkusagi', 'Şu heceleri birleştir, hangi kelime oluyor: şa … gök … ğı … ku', 'gökkuşağı (gök-ku-şa-ğı)'],
+  ],
 };
+// Görsel ilişki (prova, 2026-12-26): [üstteki resim, onunla ilgili olan, ilgisiz üç resim]. Çiftler bize aittir; şıklar
+// üsttekiyle ilgisi olmayan resimlerden seçildi (tek doğru kalsın diye). Yalnızca eski telefonlarda da görünen emojiler.
+const ORAL_PAIRS = [
+  ['🐝', '🍯', '🥛', '🥚', '🧀'], ['🐔', '🥚', '🍯', '🧶', '🍎'], ['🐄', '🥛', '🥚', '🍯', '🍇'], ['🌧️', '☂️', '🕶️', '🧤', '👒'],
+  ['☀️', '🕶️', '☂️', '🧣', '🧤'], ['❄️', '⛄', '🌵', '🌴', '🌻'], ['🔑', '🔒', '📚', '⚽', '🥄'], ['✏️', '📓', '🥄', '🔨', '⚽'],
+  ['🦶', '👟', '🧤', '🎩', '👓'], ['✋', '🧤', '👟', '🎩', '🧦'], ['👀', '👓', '🧤', '👟', '🎧'], ['👂', '🎧', '👓', '🧤', '👟'],
+  ['🐟', '🎣', '🏀', '🎨', '🎻'], ['🕷️', '🕸️', '🍯', '🥚', '🌰'], ['🐒', '🍌', '🥕', '🦴', '🧀'], ['🐰', '🥕', '🍌', '🦴', '🐟'],
+  ['🐶', '🦴', '🥕', '🍌', '🌰'], ['🐭', '🧀', '🦴', '🍌', '🥕'], ['🐿️', '🌰', '🦴', '🧀', '🐟'], ['🚗', '⛽', '⚓', '🛤️', '🎈'],
+  ['🚂', '🛤️', '⚓', '🌊', '☁️'], ['⛵', '⚓', '🛤️', '⛽', '🚦'], ['📬', '✉️', '🔑', '🥄', '✂️'], ['🎻', '🎵', '🎨', '⚽', '📖'],
+  ['🖌️', '🎨', '🎵', '⚽', '🔔'], ['⚽', '🥅', '🎨', '🎣', '🎵'], ['🍞', '🌾', '🍇', '🌵', '🍄'], ['🍎', '🌳', '🌵', '🌾', '🌷'],
+  ['🔥', '🚒', '🚜', '🚲', '⛵'], ['🤒', '🌡️', '🔨', '📏', '🔔'], ['🌙', '🛏️', '🍽️', '🎒', '⚽'], ['🍽️', '🥄', '✂️', '🔑', '✏️'],
+  ['✂️', '📄', '🥣', '🔔', '🧱'], ['🧱', '🏠', '🚗', '⛵', '🎈'], ['🎒', '🏫', '⛱️', '🎡', '🏥'], ['🚿', '🧼', '🧀', '🔨', '📏'],
+  ['🌷', '💧', '🔥', '⚡', '🧲'], ['🧲', '📎', '📄', '🧶', '🍃'], ['🦋', '🐛', '🐟', '🐢', '🐌'], ['📷', '🖼️', '🎵', '🥄', '🔔'],
+  ['🔦', '🔋', '💧', '🧶', '🍃'], ['🎂', '🕯️', '🔦', '🔨', '🧲'], ['🏥', '🚑', '🚜', '🚲', '⛵'], ['🧵', '👕', '🥄', '🔔', '📏'],
+];
 // Resim sıralama (prova, 2026-12-18): [anahtar, olayın dört adımı oluş sırasıyla]. Ekranda karışık durur, çocuk sırayla dokunur.
 const ORAL_STORY = [
   ['ekmek', ['🌾 Buğday un oldu', '🥣 Hamur yoğruldu', '🔥 Ekmek fırında pişti', '🍞 Ekmek sofraya geldi']],
@@ -553,24 +664,110 @@ function oralMazeSteps(m) {
   }
   return dist[m.n * m.n - 1];
 }
+/* 2026-12-26: yeni ekran görevlerinin üreteçleri. */
+// Konum hafızası: 4 × 4 karede level hücrede yıldız durur.
+function oralSpots(level, rnd = Math.random) {
+  return { size: 4, cells: oralShuffle(Array.from({ length: 16 }, (_, i) => i), rnd).slice(0, level).sort((a, b) => a - b) };
+}
+// Ayna görüntüsü: size × size karede boyalı hücreler ('1' boyalı). Dört şık: aynadaki görüntü (doğru), şeklin kendisi,
+// baş aşağı hali, yarım tur dönmüş hali; dördü birbirinden farklıdır. n deneme döner.
+function oralMirror(size, n, rnd = Math.random) {
+  const out = [];
+  while (out.length < n) {
+    const cells = Array.from({ length: size * size }, () => rnd() < 0.42);
+    const on = cells.filter(Boolean).length;
+    if (on < size + 1 || on > size * size - size) continue;
+    const make = (f) => Array.from({ length: size * size }, (_, i) => (f(Math.floor(i / size), i % size) ? 1 : 0)).join('');
+    const at = (r, c) => cells[r * size + c];
+    const all = [make((r, c) => at(r, size - 1 - c)), make(at), make((r, c) => at(size - 1 - r, c)), make((r, c) => at(size - 1 - r, size - 1 - c))];
+    if (new Set(all).size < 4) continue;
+    const order = oralShuffle([0, 1, 2, 3], rnd);
+    out.push({ size, q: all[1], opts: order.map((i) => all[i]), ok: order.indexOf(0) });
+  }
+  return out;
+}
+// Görsel ilişki: çiftler karışık sırayla; her denemede üstteki resim, dört şık ve doğru şıkkın sırası.
+function oralPairs(rnd = Math.random) {
+  return oralShuffle(ORAL_PAIRS, rnd).map(([q, ok, ...rest]) => {
+    const opts = oralShuffle([ok, ...rest], rnd);
+    return { q, opts, ok: opts.indexOf(ok) };
+  });
+}
+// Sayı dizisi: basamak 1-5; { seq: görünen sayılar, next: sıradaki, rule: kuralın sözle anlatımı }.
+// 1: sabit artış; 2: büyük sabit artış ya da azalış; 3: artış her seferinde bir büyür; 4: iki katı ya da iki artış
+// dönüşümlü; 5: artış ikişer büyür ya da iki dizi iç içe.
+function oralSeries(level, rnd = Math.random) {
+  const R = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const run = (s, steps) => steps.reduce((acc, d) => [...acc, acc[acc.length - 1] + d], [s]);
+  const cut = (all, rule) => ({ seq: all.slice(0, -1), next: all[all.length - 1], rule });
+  if (level <= 1) { const k = R(2, 5); return cut(run(R(1, 9), [k, k, k, k]), `Her seferinde ${k} artıyor.`); }
+  if (level === 2) {
+    if (rnd() < 0.5) { const k = R(6, 9); return cut(run(R(2, 15), [k, k, k, k]), `Her seferinde ${k} artıyor.`); }
+    const k = R(3, 7); return cut(run(R(40, 60), [-k, -k, -k, -k]), `Her seferinde ${k} azalıyor.`);
+  }
+  if (level === 3) { const d = R(1, 3); return cut(run(R(1, 9), [d, d + 1, d + 2, d + 3, d + 4]), `Artış her seferinde bir büyüyor: ${d}, ${d + 1}, ${d + 2}, ${d + 3}; sıradaki artış ${d + 4}.`); }
+  if (level === 4) {
+    if (rnd() < 0.5) { const s = R(1, 5); return cut([s, s * 2, s * 4, s * 8, s * 16], 'Her sayı bir öncekinin iki katı.'); }
+    const a = R(1, 4), b = a + R(2, 5); return cut(run(R(1, 9), [a, b, a, b, a]), `Bir ${a}, bir ${b} artıyor; sıradaki artış ${a}.`);
+  }
+  if (rnd() < 0.5) { const d = R(1, 4); return cut(run(R(1, 9), [d, d + 2, d + 4, d + 6, d + 8]), `Artış her seferinde iki büyüyor: ${d}, ${d + 2}, ${d + 4}, ${d + 6}; sıradaki artış ${d + 8}.`); }
+  const a = R(1, 9), b = R(20, 40), k = R(2, 4), m = R(5, 9);
+  return cut([a, b, a + k, b + m, a + 2 * k, b + 2 * m, a + 3 * k], `İki dizi iç içe: ${a}, ${a + k}, ${a + 2 * k} dizisi ${k} artıyor; öteki ${m} artıyor.`);
+}
+// Sayı dizisi görevi: n soru, basamaklar kolaydan zora (1, 1, 2, 2, … 5, 5, 5 …). Şıklar: doğru sayı ve ona yakın üç sayı.
+function oralSeriesSet(n, rnd = Math.random) {
+  return Array.from({ length: n }, (_, i) => {
+    const s = oralSeries(Math.min(5, 1 + Math.floor(i / 2)), rnd);
+    const near = oralShuffle([-3, -2, -1, 1, 2, 3].map((d) => s.next + d).filter((x) => x > 0), rnd).slice(0, 3);
+    const opts = oralShuffle([s.next, ...near], rnd);
+    return { q: s.seq, opts, ok: opts.indexOf(s.next), rule: s.rule };
+  });
+}
+// Ekran görevinin verisi: (level, sınıf sırası, rnd). level: uzunluğu değişen görevde o günkü uzunluk.
+const ORAL_MAKE = {
+  sifre: (level, g, rnd) => oralCode(level, 90, rnd),
+  tani: (level, g, rnd) => oralRecall(level, rnd),
+  renk: (level, g, rnd) => oralStroop(70, rnd),
+  labirent: (level, g, rnd) => oralMaze(level, rnd),
+  konum: (level, g, rnd) => oralSpots(level, rnd),
+  sayigor: (level, g, rnd) => oralDigits(level, rnd),
+  ayna: (level, g, rnd) => oralMirror(ORAL_KINDS.ayna.grid[g], 30, rnd),
+  ilgi: (level, g, rnd) => oralPairs(rnd),
+  oruntu: (level, g, rnd) => oralSeriesSet(14, rnd),
+};
+// Bir provanın tür sırası: n görev, yarısı sözlü yarısı ekran (tek sayıda fazlası sözlü), dönüşümlü. Her havuzdan en uzun
+// süredir yapılmayan (hiç yapılmayan en önce) türler seçilir; eşitlikte rastgele. Sayı tekrarı seçildiyse başa gelir
+// (kolay bir başlangıç). rows: çocuğun önceki cevapları (yeniden eskiye).
+function oralProva(n, rows, rnd = Math.random) {
+  const last = {};
+  for (const r of rows || []) if (!(r.kind in last)) last[r.kind] = String(r.answered_at || '');
+  const pick = (pool, m) => oralShuffle(pool, rnd)
+    .sort((a, b) => ((last[a] || '') < (last[b] || '') ? -1 : (last[a] || '') > (last[b] || '') ? 1 : 0)).slice(0, m);
+  const total = Math.max(1, Math.min(ORAL_PROVA_N, n));
+  const talk = pick(ORAL_PROVA_TALK, Math.ceil(total / 2)), screen = pick(ORAL_PROVA_SCREEN, Math.floor(total / 2));
+  const first = talk.indexOf('sayi');
+  if (first > 0) talk.unshift(talk.splice(first, 1)[0]);
+  return talk.flatMap((kind, i) => (screen[i] ? [kind, screen[i]] : [kind]));
+}
 /* Ekran görevinin puanı (0-2). Hedefler bizimdir, sınavın ölçüsü değildir; yalnızca ilerlemeyi göstermek içindir.
    şifre, renk: res { right, wrong }: hedef kadar doğru ve en az onda dokuzu doğruysa 2; hedefin yarısı ve onda yedisiyse 1.
    tanıma: res { hits }: hepsi 2, biri eksik 1. resim: res { wrong } yanlış yerdeki kart: 0 ise 2, 2 ise (tek yer değişimi) 1.
    labirent: res { ok, secs }: bir dakikada çıktıysa 2, daha geç çıktıysa 1. */
 function oralScreenRate(kind, grade, res, level) {
   const k = ORAL_KINDS[kind];
-  if (kind === 'sifre' || kind === 'renk') {
+  if (k.base) { // şifre, renk-kelime ve şıklı süreli görevler (ayna, görsel ilişki, sayı dizisi)
     const base = k.base[oralGrade(grade)], all = res.right + res.wrong, acc = all ? res.right / all : 0;
     return res.right >= base && acc >= 0.9 ? 2 : res.right * 2 >= base && acc >= 0.7 ? 1 : 0;
   }
-  if (kind === 'tani') return res.hits >= level ? 2 : level >= 3 && res.hits === level - 1 ? 1 : 0;
+  // tanıma, konum hafızası, görsel sayı hafızası: res { hits } doğru bulunan (sayıda: yerinde yazılan rakam)
+  if (kind === 'tani' || kind === 'konum' || kind === 'sayigor') return res.hits >= level ? 2 : level >= 3 && res.hits === level - 1 ? 1 : 0;
   if (kind === 'resim') return res.wrong === 0 ? 2 : res.wrong === 2 ? 1 : 0;
   if (kind === 'labirent') return !res.ok ? 0 : res.secs <= k.fast ? 2 : 1;
   return 0;
 }
 // Süreli görevin sonucu satırın anahtarında saklanır ('sifre-18-1': 18 doğru, 1 yanlış): tabloya yeni sütun gerekmez.
 const oralScoreKey = (kind, res) => `${kind}-${Math.min(999, res.right)}-${Math.min(999, res.wrong)}`;
-const oralScoreOf = (key) => { const m = /^(?:sifre|renk)-(\d+)-(\d+)$/.exec(key || ''); return m ? { right: +m[1], wrong: +m[2] } : null; };
+const oralScoreOf = (key) => { const m = /^(?:sifre|renk|ayna|ilgi|oruntu)-(\d+)-(\d+)$/.exec(key || ''); return m ? { right: +m[1], wrong: +m[2] } : null; };
 // n sayılık dizi: 1-9, yan yana aynı sayı yok, ardışık sayma (3-4-5 gibi) yok.
 function oralDigits(n, rnd = Math.random) {
   const out = [];
@@ -607,9 +804,7 @@ function oralBuild(n, grade, rows, rnd = Math.random, base = ORAL_ORDER) {
     }
     if (k.screen && kind !== 'resim') {
       const level = k.adapt ? oralLevel(kind, grade, rows) : kind === 'sifre' ? k.size[oralGrade(grade)] : null;
-      const task = kind === 'sifre' ? oralCode(level, 90, rnd) : kind === 'tani' ? oralRecall(level, rnd)
-        : kind === 'renk' ? oralStroop(70, rnd) : oralMaze(level, rnd);
-      return { kind, key: kind, level, say: ORAL_SAY[kind], task };
+      return { kind, key: kind, level, say: ORAL_SAY[kind], task: ORAL_MAKE[kind](level, oralGrade(grade), rnd) };
     }
     if (kind === 'resim') {
       const fresh = ORAL_STORY.filter(([key]) => !(`resim:${key}` in seen));
@@ -844,11 +1039,120 @@ const ORAL_PLAY = {
       h('button', { class: 'ghost small oral-pass', style: 'align-self: flex-end', onclick: () => end(false) }, 'Geç'));
     return box;
   },
+  // Konum hafızası (2026-12-26): yıldızlar birkaç saniye görünür, kaybolur; çocuk durdukları karelere dokunur.
+  konum(it, k, done, reg) {
+    const { size, cells } = it.task, n = cells.length;
+    const box = h('section', { class: 'card stack oral-task', 'data-kind': 'konum', style: 'gap: 12px' });
+    const board = (cell) => h('div', { class: 'oral-board', style: `display: grid; grid-template-columns: repeat(${size}, 1fr); gap: 6px; width: 100%; max-width: 320px; margin: 0 auto` },
+      Array.from({ length: size * size }, (_, i) => cell(i)));
+    const ask = () => {
+      const picked = new Set();
+      const ok = h('button', { class: 'primary block oral-ok', disabled: true,
+        onclick: () => done({ hits: [...picked].filter((i) => cells.includes(i)).length }) }, 'Tamam');
+      fill(box, h('p', { class: 'label' }, `Yıldızların durduğu ${n} kareye dokun`), board((i) => {
+        const b = h('button', { class: 'oral-cell', 'data-cell': i, 'aria-label': `${Math.floor(i / size) + 1}. satır, ${(i % size) + 1}. kare`, 'aria-pressed': 'false',
+          style: ORAL_TILE + '; aspect-ratio: 1; padding: 0; min-height: 0' });
+        b.onclick = () => {
+          if (picked.has(i)) picked.delete(i); else if (picked.size < n) picked.add(i); else return;
+          const on = picked.has(i);
+          b.setAttribute('aria-pressed', String(on));
+          b.style.background = on ? 'var(--c-bilsem)' : '#fff';
+          ok.disabled = picked.size !== n;
+        };
+        return b;
+      }), ok);
+    };
+    const timer = oralTimer(2 + n, ask);
+    reg(timer.stop);
+    fill(box, timer.node, h('p', { class: 'label' }, 'Yıldızların yerine iyi bak, birazdan kaybolacak'),
+      board((i) => h('span', { class: 'oral-spot', 'data-cell': i, 'data-on': cells.includes(i) ? '1' : '0', style: ORAL_TILE + '; aspect-ratio: 1; padding: 4px' },
+        cells.includes(i) ? oralSvg(oralShape('yildiz', ORAL_COLORS.turuncu, 44)) : null)));
+    return box;
+  },
+  // Görsel sayı hafızası (2026-12-26): sayı kısa süre görünür, kaybolur; çocuk rakamlara dokunarak yazar.
+  sayigor(it, k, done, reg) {
+    const digits = it.task, n = digits.length;
+    const box = h('section', { class: 'card stack oral-task', 'data-kind': 'sayigor', style: 'gap: 12px' });
+    const ask = () => {
+      const typed = [];
+      const out = h('p', { class: 'oral-typed num', style: 'text-align: center; font-size: 2.2rem; font-weight: 800; letter-spacing: 0.18em; min-height: 1.3em; margin: 6px 0' });
+      const ok = h('button', { class: 'primary block oral-ok', disabled: true,
+        onclick: () => done({ hits: digits.filter((d, i) => typed[i] === d).length }) }, 'Tamam');
+      const paint = () => { out.textContent = typed.join('') + '·'.repeat(n - typed.length); ok.disabled = typed.length !== n; };
+      paint();
+      fill(box, h('p', { class: 'label' }, 'Gördüğün sayıyı yaz'), out,
+        h('div', { style: 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px' },
+          [1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => h('button', { class: 'oral-num', 'data-digit': d, style: 'font-size: 1.6rem; font-weight: 700; padding: 12px 0',
+            onclick: () => { if (typed.length < n) { typed.push(d); paint(); } } }, d))),
+        h('button', { class: 'ghost small oral-del', style: 'align-self: flex-start', onclick: () => { typed.pop(); paint(); } }, 'Sil'), ok);
+    };
+    const timer = oralTimer(1.5 + n * 0.6, ask);
+    reg(timer.stop);
+    fill(box, timer.node, h('p', { class: 'label' }, 'Sayıya iyi bak, birazdan kaybolacak'),
+      h('p', { class: 'oral-number num', 'data-number': digits.join(''), style: 'text-align: center; font-size: 3.2rem; font-weight: 800; letter-spacing: 0.08em; margin: 24px 0' }, digits.join('')));
+    return box;
+  },
+  // Ayna görüntüsü (2026-12-26): solda şekil, ortada ayna çizgisi; dört şıktan aynadaki görüntü seçilir.
+  ayna: oralChoice('ayna', 'Aynadaki görüntüsü hangisi?',
+    (r) => h('div', { style: 'display: flex; align-items: center; gap: 12px' },
+      oralSvg(oralCells(r.q, r.size, 104)),
+      h('span', { style: 'width: 0; height: 124px; border-left: 4px dashed #64748b' }),
+      h('span', { style: ORAL_TILE + '; width: 104px; height: 104px; font-size: 2.4rem; font-weight: 800; color: #64748b' }, '?')),
+    (o, r) => oralSvg(oralCells(o, r.size, 72))),
+  // Görsel ilişki (2026-12-26): üstte bir resim; alttaki dört resimden onunla ilgili olan seçilir.
+  ilgi: oralChoice('ilgi', 'Hangisi üstteki resimle ilgili?',
+    (r) => h('span', { class: 'oral-emoji', style: 'font-size: 4.4rem; line-height: 1.2' }, r.q),
+    (o) => h('span', { style: 'font-size: 2.7rem; line-height: 1.2' }, o)),
+  // Sayı dizisi (2026-12-26): sayılar kutularda, sonda soru işareti; dört şıktan sıradaki sayı seçilir. Sorular kolaydan zora.
+  oruntu: oralChoice('oruntu', 'Soru işaretinin yerine hangi sayı gelmeli?',
+    // Kutular eşit sütunlarda durur: yedi kutu da (iç içe iki dizi) dar telefonda tek satıra sığar.
+    (r) => h('div', { style: `display: grid; grid-template-columns: repeat(${r.q.length + 1}, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: ${(r.q.length + 1) * 58}px; margin: 0 auto` },
+      r.q.map((x) => h('b', { class: 'num', style: ORAL_TILE + '; min-width: 0; padding: 10px 0; font-size: 1.15rem; color: #111' }, x)),
+      h('b', { style: ORAL_TILE + '; min-width: 0; padding: 10px 0; font-size: 1.15rem; color: var(--c-bilsem); border-style: dashed' }, '?')),
+    (o) => h('b', { class: 'num', style: 'font-size: 1.7rem' }, o)),
 };
+// Boyalı hücrelerden şekil ('1' boyalı): ayna görüntüsü görevinin çizimi.
+function oralCells(key, size, px) {
+  const c = 100 / size;
+  let body = '';
+  for (let i = 0; i < size * size; i++) {
+    body += `<rect x="${((i % size) * c + 1.5).toFixed(1)}" y="${(Math.floor(i / size) * c + 1.5).toFixed(1)}" width="${(c - 3).toFixed(1)}" height="${(c - 3).toFixed(1)}" rx="3" fill="${key[i] === '1' ? '#3b82f6' : '#e2e8f0'}"/>`;
+  }
+  return `<svg viewBox="0 0 100 100" width="${px}" height="${px}" aria-hidden="true">${body}</svg>`;
+}
+// Şıklı süreli görev (ayna görüntüsü, görsel ilişki, sayı dizisi): üstte soru, altta dört şık; dokununca sıradaki gelir.
+// Yanlışta da sıradaki soru gelir; ekranda doğru ya da yanlış yazmaz. head(deneme) soruyu, face(şık, deneme) şıkkı çizer.
+function oralChoice(kind, label, head, face) {
+  return (it, k, done, reg) => {
+    const rounds = it.task;
+    let at = 0, right = 0, wrong = 0;
+    const top = h('div', { class: 'oral-q', 'data-at': 0, style: 'display: flex; justify-content: center; align-items: center; min-height: 128px' });
+    const grid = h('div', { class: 'oral-opts', style: 'display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px' });
+    const timer = oralTimer(k.secs, () => done({ right, wrong }));
+    reg(timer.stop);
+    const tap = (i) => {
+      if (i === rounds[at].ok) right++; else wrong++;
+      at++;
+      if (at >= rounds.length) { timer.stop(); return done({ right, wrong }); }
+      paint();
+    };
+    const paint = () => {
+      const r = rounds[at];
+      top.dataset.at = at;
+      fill(top, head(r));
+      fill(grid, r.opts.map((o, i) => h('button', { class: 'oral-opt', 'data-ok': i === r.ok ? '1' : '0',
+        style: ORAL_TILE + '; min-height: 84px; color: #111', onclick: () => tap(i) }, face(o, r))));
+    };
+    paint();
+    return h('section', { class: 'card stack oral-task', 'data-kind': kind, style: 'gap: 12px' }, timer.node, h('p', { class: 'label' }, label), top, grid);
+  };
+}
 // Ekran görevinin sonucu, çalışma sonunda yetişkine gösterilen satır için.
 function oralResultText(kind, res, level) {
-  if (kind === 'sifre' || kind === 'renk') return `${res.right} doğru, ${res.wrong} yanlış`;
+  if (res.right !== undefined) return `${res.right} doğru, ${res.wrong} yanlış`;
   if (kind === 'tani') return `${level} şekilden ${res.hits} tanesini buldu`;
+  if (kind === 'konum') return `${level} yıldızdan ${res.hits} tanesinin yerini buldu`;
+  if (kind === 'sayigor') return res.hits >= level ? `${level} rakamlı sayıyı doğru yazdı` : `${level} rakamdan ${res.hits} tanesi yerinde`;
   if (kind === 'resim') return res.wrong ? `4 karttan ${4 - res.wrong} tanesi yerinde` : 'sıra doğru';
   return res.ok ? `${Math.round(res.secs)} saniyede çıktı` : 'çıkışa varmadı';
 }
@@ -901,20 +1205,21 @@ async function viewOral() {
       h('div', { class: 'legend' }, [2, 1, 0].map((r) => h('span', { style: `--c: ${ORAL_COLOR[r]}` }, ORAL_RATING[r]))),
       kinds.map((k) => h('div', { class: 'miss-row', 'data-kind': k },
         h('span', {}, ORAL_KINDS[k].name + (by[k].score ? ` (son: ${by[k].score.right} doğru)` : !by[k].level ? ''
-          : k === 'tani' ? ` (${by[k].level} şekil)` : k === 'labirent' ? ` (${by[k].level} × ${by[k].level})` : ` (${by[k].level} uzunlukta)`)),
+          : k === 'tani' ? ` (${by[k].level} şekil)` : k === 'labirent' ? ` (${by[k].level} × ${by[k].level})`
+          : k === 'konum' ? ` (${by[k].level} yıldız)` : k === 'sayigor' ? ` (${by[k].level} rakam)` : ` (${by[k].level} uzunlukta)`)),
         h('span', { class: 'miss-track' }, [2, 1, 0].map((r) => (by[k][r]
           ? h('i', { style: `width: ${(by[k][r] / max) * 100}%; background: ${ORAL_COLOR[r]}`, title: `${ORAL_RATING[r]}: ${by[k][r]}` }) : null))),
         h('span', { class: 'num' }, by[k].n))),
       h('p', { class: 'small muted' }, 'Dizi sorularında (sayı, tersten sayı, kelime tekrarı) yeşil "doğru tekrar etti" demektir; doğru oldukça dizi bir uzar.'),
       kinds.some((k) => ORAL_KINDS[k].screen) ? h('p', { class: 'small muted oral-goal' },
-        'Ekran görevlerinde (şifre, tanıma, resim sıralama, renk-kelime, labirent) yeşil "bizim koyduğumuz hedefe ulaştı", sarı "yaklaştı" demektir. Bu hedefler sınavın ölçüsü değildir; yalnızca çocuğun kendi ilerlemesini görmek içindir.') : null,
+        'Ekran görevlerinde (şifre, tanıma, labirent, ayna görüntüsü gibi çocuğun ekranda yaptıkları) yeşil "bizim koyduğumuz hedefe ulaştı", sarı "yaklaştı" demektir. Bu hedefler sınavın ölçüsü değildir; yalnızca çocuğun kendi ilerlemesini görmek içindir.') : null,
       short ? h('p', { class: 'note small oral-short' }, t(`En çok kısa kestiği tür: ${ORAL_KINDS[short].name}. Bu türde cevabı siz tamamlamayın; bir kez "Biraz daha anlatır mısın?" deyip bekleyin.`)) : null);
   };
 
   const intro = () => {
     const today = log.filter((r) => r.answered_at >= dayStart()).length;
     const room = cap == null ? Infinity : Math.max(0, cap - today); // bedava planda bugün kalan
-    const left = Math.min(ORAL_SESSION, room), leftProva = Math.min(ORAL_PROVA.length, room);
+    const left = Math.min(ORAL_SESSION, room), leftProva = Math.min(ORAL_PROVA_N, room);
     const weekAgo = addDays(localDate(), -6);
     const strangerDone = log.some((r) => r.stranger && localDate(new Date(r.answered_at)) >= weekAgo);
     fill(stage,
@@ -925,7 +1230,9 @@ async function viewOral() {
                'İkinci aşama bir mülakat değildir: Rehberlik Araştırma Merkezi\'nde bir uygulayıcı çocuğa bire bir, bir kısmı ekranda ve süreli olan görevler yaptırır. Prova bu görev türlerini çalıştırır.'),
              h('div', { class: 'row' }, h('span', { class: 'big num' }, leftProva), h('span', { class: 'muted' }, 'görev · 12-15 dakika')),
              teacher ? null : h('label', { class: 'row small' }, strangerBox, h('span', {}, 'Bu çalışmayı aileden olmayan bir yetişkin yaptırıyor (teyze, komşu, aile dostu).')),
-             h('button', { class: 'primary go block oral-go', onclick: () => run(oralBuild(leftProva, p.grade, log, Math.random, ORAL_PROVA), true) }, today ? 'Bir prova daha' : 'Provayı başlat'),
+             // 2026-12-26 ("hep aynı şeyler geliyor"): tür sırası her provada yeniden seçilir (oralProva).
+             h('p', { class: 'small muted oral-mix' }, t(`Her provada görevler değişir: ${ORAL_PROVA_TALK.length + ORAL_PROVA_SCREEN.length} görev türünden en uzun süredir yapılmayanlar gelir.`)),
+             h('button', { class: 'primary go block oral-go', onclick: () => run(oralBuild(leftProva, p.grade, log, Math.random, oralProva(leftProva, log)), true) }, today ? 'Bir prova daha' : 'Provayı başlat'),
              // Eski açık uçlu sorular kaldırılmadı (2026-12-18): ikinci düğmede durur.
              h('button', { class: 'block oral-talk', onclick: () => run(oralBuild(left, p.grade, log), false) }, t(`Konuşma çalışması (${left} soru)`)),
              h('p', { class: 'small muted' }, 'Konuşma çalışması sınavın biçimi değildir: benzerlik, neden, anlatma gibi açık uçlu sorularla çocuğu düşündüğünü tam cümleyle anlatmaya alıştırır.')]
@@ -944,7 +1251,7 @@ async function viewOral() {
           h('p', {}, '5. Doğruyu değil çabayı övün: "Güzel uğraştın", "Düşünmen hoşuma gitti". Sonucu sayıyla söylemeyin.'),
           h('p', {}, '6. Çocuk yorulduysa bırakın; yarın devam edersiniz. Her gün kısa çalışmak, haftada bir uzun çalışmaktan iyidir.'),
           h('p', {}, '7. Konuşma çalışmasında karşılıklı oturun, çocuk ekranı görmesin; ekrandaki "iyi bir cevap" sizin içindir, mantıklı her açıklama tam cevaptır.'),
-          h('p', { class: 'muted' }, 'Görev türleri MEB\'in açıklamalarına, hazırlık kaynaklarına ve sınava giren çocukların anlattıklarına dayanır. Sınavın içeriği yayımlanmaz; bu yüzden prova sınavın aynısı değildir, yalnızca biçimine alıştırır. Sorular bize aittir, gerçek sınav ya da zekâ testi sorusu yoktur. Şekil örüntüsü, eksik parça, parça birleştirme ve döndürme görevleri günlük BİLSEM sorularında çalışılır.'))),
+          h('p', { class: 'muted' }, 'Görev türleri MEB\'in açıklamalarına, hazırlık kaynaklarına, bu yıl yayımlanan hazırlık videolarına ve sınava giren çocukların anlattıklarına dayanır. Sınavın içeriği yayımlanmaz; bu yüzden prova sınavın aynısı değildir, yalnızca biçimine alıştırır. Sorular bize aittir, gerçek sınav ya da zekâ testi sorusu yoktur. Şekil örüntüsü, eksik parça, parça birleştirme ve döndürme görevleri günlük BİLSEM sorularında çalışılır.'))),
       summaryBox());
   };
 
