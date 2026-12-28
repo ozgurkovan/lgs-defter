@@ -16,8 +16,10 @@ const stepFmt = (n, comma = true) => { const r = Math.round(n * 1000) / 1000; co
 // Veritabanından gelen adımlar: dizi değilse ya da boşsa null; her adımda yazı (en çok 500 harf) ve isteğe bağlı şekil.
 function stepsClean(raw) {
   if (!Array.isArray(raw)) return null;
-  const out = raw.filter((s) => s && typeof s.text === 'string' && s.text.trim())
-    .slice(0, STEP_MAX).map((s) => ({ text: s.text.trim().slice(0, 500), fig: s.fig && typeof s.fig === 'object' ? s.fig : null }));
+  const one = (s) => (s && typeof s.text === 'string' && s.text.trim() ? { text: s.text.trim().slice(0, 500), fig: s.fig && typeof s.fig === 'object' ? s.fig : null } : null);
+  // no: the step's place in the database; more: the clearer explanation of a step people were stuck on (stuck.js)
+  const out = raw.map((s, i) => { const st = one(s), more = st && one(s.more); return st && { ...st, no: i + 1, ...(more ? { more } : {}) }; })
+    .filter(Boolean).slice(0, STEP_MAX);
   return out.length ? out : null;
 }
 const stepSvg = (w, hgt, alt, body) => `<svg class="step-svg" viewBox="0 0 ${w} ${Math.round(hgt)}" role="img" aria-label="${stepEsc(alt, 120)}">${body}</svg>`;
@@ -557,7 +559,7 @@ async function stepsFlush() {
       if (error) break;
       for (const r of data || []) {
         const st = stepsClean(r.steps);
-        if (st) st.topicId = r.topic_id; // the words of that topic are marked (terms.js)
+        if (st) { st.topicId = r.topic_id; st.qid = r.id; } // the words of that topic are marked (terms.js); a step can be marked as not understood (stuck.js)
         found.set(r.id, st);
       }
     }
@@ -571,7 +573,7 @@ function solutionBox(text, qid, opts = {}) {
   const box = h('div', { class: 'stack solution-box', style: `gap: 6px${style ? `; ${style}` : ''}` });
   if (text) box.append(h('div', { class: cls }, text));
   const add = (st) => { if (st?.length) box.append(h('button', { class: 'small steps-open', onclick: (e) => e.currentTarget.replaceWith(stepsView(st)) }, '🪜 Adım adım anlat')); };
-  if (Array.isArray(steps)) { const st = stepsClean(steps); if (st) st.topicId = topicId; add(st); }
+  if (Array.isArray(steps)) { const st = stepsClean(steps); if (st) { st.topicId = topicId; st.qid = qid; } add(st); }
   else if (qid) stepsLoad(qid).then(add);
   return box;
 }
@@ -633,7 +635,7 @@ function stepsView(steps) {
         return h('li', { class: 'step' + (i === shown - 1 ? ' now' : '') },
           h('div', { class: 'step-row' }, text,
             canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(st.text) }, '🔊', betaTag()) : null),
-          card, fig);
+          card, fig, i === shown - 1 && typeof stuckAsk === 'function' ? stuckAsk(steps, st) : null);
       })),
       h('div', { class: 'row' },
         shown > 1 ? h('button', { class: 'ghost small', onclick: () => { shown--; paint(); } }, '‹ Önceki adım') : null,

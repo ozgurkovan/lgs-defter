@@ -735,6 +735,14 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .term-card { gap: 6px; margin-top: 8px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 10px; background: var(--paper); }
 .term-card p { margin: 0; line-height: 1.5; }
 .term-close { min-height: 0; padding: 2px 8px; }
+/* "Burayı anlamadım" under the open step (stuck.js): a quiet button, then a card like the word card. */
+.stuck-open { margin: 4px 0 0 -10px; min-height: 36px; padding: 4px 10px; }
+.stuck-card { border-left-color: var(--amber); }
+.stuck-card .chips { gap: 6px; }
+.stuck-note { display: flex; gap: 6px; align-items: stretch; }
+.stuck-note input { flex: 1; min-width: 0; }
+.stuck-note button { flex: none; }
+.stuck-undo { align-self: flex-start; min-height: 0; padding: 4px 8px; }
 .lesson-chips .listen-btn { flex: 0 1 auto; max-width: 100%; text-align: left; } /* uzun cümle satır kırar */
 /* Deneme aşamasındaki özelliğin küçük etiketi (steps.js: betaTag). */
 .beta-tag {

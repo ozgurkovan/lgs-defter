@@ -7341,7 +7341,7 @@ async function viewReport() {
       'Henüz "Soruda sorun var" dediği bir soru ya da tamamladığı bir şiir yok.')],
     ['denemeler', 'Denemeler', () => [trendCard, tiles, h('section', { class: 'card' }, h('h2', {}, 'Denemeler'), examTable), subjects, styles, misconceptions]],
     // En üstte derse ve konuya göre yanlış grafiği (velinin isteği, 2026-11-21: "öğretmenleri görsün"; export.js).
-    ['zayif', 'Zayıf konular', () => [reportMissChart(reviews30, eqs, topicName), gapCards, weakCards, causes, pastNoteCards]], // "Yanlışlar nereden geliyor?" burada (velinin isteği, 2026-11-10)
+    ['zayif', 'Zayıf konular', () => [reportMissChart(reviews30, eqs, topicName), gapCards, weakCards, stuckBox(), causes, pastNoteCards]], // "Yanlışlar nereden geliyor?" burada (velinin isteği, 2026-11-10)
     ['son14', 'Son 14 gün', () => [reviewTrendCard, perf, load]],
     ['yuklemeler', 'Yüklemeler', () => [state.profile.role === 'parent' ? planAskCard() : null, job].filter(Boolean)],
     ['diger', 'Kelime · Klavye · Kitap', () => emptyNote([wordBox(), typingBox(), booksBox()],
