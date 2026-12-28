@@ -1,6 +1,6 @@
 /* Plan sınırları (velinin isteği, 2026-11-22: "20 soru sınırını yapalım, kullanıcılar unlock yapabilsinler… deneme, kitap
    yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, paralıda bile").
-   Bedava plan: günde 20 soru (hata ve konu tekrarı, ek çalışma, konu çalışması, kitap soruları birlikte; kelime kartı ve
+   Bedava plan: günde 10 soru, 2026-12-28'e kadar 20 (hata ve konu tekrarı, ek çalışma, konu çalışması, kitap soruları birlikte; kelime kartı ve
    klavye ayrı), uygulamada haftada bir deneme, haftada 10 soru fotoğrafı ve ayda 1 kâğıt deneme (velinin isteği, 2026-11-25:
    "bedavalar haftada en fazla 10 soru yükleyebilsin, deneme ayda 1 tane, sonrasında premium istesin"), kitap yükleme kapalı. Aile planı: soru ve deneme sınırı yok, ayda 6 kâğıt
    deneme ve 2 yeni kitap. Hediye abonelikte sınır yok. Sayılar veritabanından gelir (supabase/plan-limits.sql, plan_limits);
@@ -164,8 +164,10 @@ function planUnlockButton(info, after) {
   // Ödeme açıksa (fiyat satışta) aynı düğme satın alma sayfasını açar; değilse yukarıdaki istek yolu kalır.
   planOffer().then((offer) => {
     if (!planOfferOpen(offer) || !btn.isConnected) return;
+    const trial = planTrial(offer);
     btn.replaceWith(h('button', { class: 'primary block quota-unlock', onclick: () => go('odeme') },
-      planEnded(offer) ? `Yenile · ${planPriceLine(offer)}` : `Kilidi aç · ${planPriceLine(offer)}`));
+      trial ? `Bir ay dene · ${planMoney(trial.amount_kurus, offer.currency)}`
+        : planEnded(offer) ? `Yenile · ${planPriceLine(offer)}` : `Kilidi aç · ${planPriceLine(offer)}`));
   });
   return btn;
 }
@@ -176,7 +178,7 @@ function planUnlockButton(info, after) {
    okunamazsa ya da satışta fiyat yoksa ödeme kapalı sayılır ve eski "isteğimi gönder" yolu çalışır. Kart bilgisi
    uygulamaya gelmez: PayTR'nin sayfasında girilir. Çocuğa hiçbiri gösterilmez. */
 // Ödeme öncesi gösterilen ön bilgilendirmenin sürümü (hukuk/ON-BILGILENDIRME-FORMU.md); onayla birlikte siparişe yazılır.
-const PAY_TERMS_VERSION = '2026-12-23';
+const PAY_TERMS_VERSION = '2026-12-25';
 // Satıcı bilgileri. Telefon ve genel e-posta belirlenince buraya eklenir (boş satır gösterilmez).
 const PAY_SELLER = ['Cell Solutions Yazılım Bilişim İnşaat İthalat İhracat Sanayi ve Ticaret Limited Şirketi (Telafio)',
   'Sırakapılar Mah. Hastane Cad. No:31 D:8 Merkezefendi / Denizli', 'MERSİS no: 0205098328100001', 'KEP: cellsolutions@hs01.kep.tr', '', ''];
@@ -184,7 +186,7 @@ const planTL = (kurus) => `${(kurus / 100).toLocaleString('tr-TR', { maximumFrac
 // Families outside Turkey pay in dollars or euros through Stripe (supabase/payments.sql, payment_currency). Stripe is
 // the merchant of record: it takes the billing address, adds tax and sends the receipt, so no billing form is shown.
 // Version of the notice shown before a Stripe payment; stored on the order together with the consent.
-const PAY_TERMS_VERSION_INTL = '2026-12-24-intl';
+const PAY_TERMS_VERSION_INTL = '2026-12-25-intl';
 const planForeign = (offer) => !!(offer && offer.currency && offer.currency !== 'TRY');
 // Amounts are in the currency's minor unit. Whole amounts are written without decimals ("$19", "17,10 €").
 function planMoney(minor, currency = 'TRY') {
@@ -199,8 +201,14 @@ const planOfferOpen = (offer) => !!(offer && Array.isArray(offer.prices) && offe
 // Ödemeyle açılmış abonelik bitmiş mi (hiç almamış veli için false).
 const planEnded = (offer) => !!(offer && offer.ends_at && new Date(offer.ends_at) <= new Date());
 const planDateOf = (iso) => fmtDate(localDate(new Date(iso)));
+// Trial (owner's decision, 2026-12-25): a family that has never paid can open the whole plan for a month with one small
+// payment (1 lira, 1 dollar or 1 euro). The card is typed on the provider's page and is not stored; nothing is charged
+// afterwards. The offer lists the trial price only while the family may still buy it (supabase/payments.sql).
+const planTrial = (offer) => (offer && Array.isArray(offer.prices) ? offer.prices.find((x) => x.trial) : null) || null;
+const planTrialRunning = (offer) => !!(offer && offer.trial_ends_at && new Date(offer.trial_ends_at) > new Date());
 function planPriceLine(offer) {
-  const p = offer.prices.find((x) => x.months === 1) || offer.prices[0];
+  const plans = offer.prices.filter((x) => !x.trial);
+  const p = plans.find((x) => x.months === 1) || plans[0] || offer.prices[0];
   return p.months === 1 ? `ayda ${planMoney(p.amount_kurus, offer.currency)}` : `${p.months} ay ${planMoney(p.amount_kurus, offer.currency)}`;
 }
 async function planOffer(force = false) {
@@ -216,7 +224,15 @@ async function planOffer(force = false) {
 }
 // Plan kartındaki durum satırları: ne zamana kadar açık, bitti mi, indirim ne zamana kadar.
 function planTermLines(offer, info) {
-  if (!offer || !offer.ends_at || info.gift) return [];
+  if (!offer || info.gift) return [];
+  if (!offer.ends_at) {
+    // Only the trial was bought: said as a trial, never as a period to renew.
+    if (!offer.trial_ends_at) return [];
+    return planTrialRunning(offer)
+      ? [h('p', { class: 'small' }, `Deneme ${planDateOf(offer.trial_ends_at)} gününe kadar açık.`),
+        h('p', { class: 'small muted' }, 'Deneme bitince kartınızdan para çekilmez; bedava plana geçilir. Devam etmek isterseniz aile planını siz alırsınız.')]
+      : [h('p', { class: 'small' }, `Deneme ${planDateOf(offer.trial_ends_at)} günü bitti; bedava planın sınırları geçerli.`)];
+  }
   const out = [];
   if (!planEnded(offer)) {
     const days = Math.ceil((new Date(offer.ends_at) - new Date()) / 86400000);
@@ -270,7 +286,8 @@ async function viewPay() {
   const priceNote = h('p', { class: 'small muted' }, '');
   const paint = () => {
     payBtn.textContent = `Ödemeye geç · ${money(chosen.amount_kurus)}`;
-    priceNote.textContent = offer.discount
+    priceNote.textContent = chosen.trial ? 'Deneme bir kez alınır: bir ay boyunca aile planının tamamı açılır. Kartınız saklanmaz; ay bitince para çekilmez, bedava plana geçilir.'
+      : offer.discount
       ? `Yenileme fiyatı: ${money(chosen.list_kurus)} yerine ${money(chosen.amount_kurus)} (%10 indirim).`
       : 'Süre bitmeden ya da bittikten sonraki 30 gün içinde yenileyenler %10 indirimli öder.';
   };
@@ -279,47 +296,45 @@ async function viewPay() {
     chips.forEach((c) => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
     paint();
     paintInfo();
-  } }, p.months === 12 ? `1 yıl · ${money(p.amount_kurus)}` : `${p.months} ay · ${money(p.amount_kurus)}`));
+  } }, p.trial ? `1 ay deneme · ${money(p.amount_kurus)}` : p.months === 12 ? `1 yıl · ${money(p.amount_kurus)}` : `${p.months} ay · ${money(p.amount_kurus)}`));
   paint();
   const name = h('input', { type: 'text', autocomplete: 'name', maxlength: 60 });
   const address = h('textarea', { rows: 2, autocomplete: 'street-address', maxlength: 400 });
   const phone = h('input', { type: 'tel', autocomplete: 'tel', maxlength: 20, placeholder: '05xx xxx xx xx' });
   const frameBox = h('div', {});
-  // Ön bilgilendirme (Mesafeli Sözleşmeler Yönetmeliği): ödeme düğmesinden önce gösterilir; iki ayrı onay alınır.
+  // Ön bilgilendirme (Mesafeli Sözleşmeler Yönetmeliği): ödeme düğmesinden önce gösterilir; onay alınır.
   // Seçilen süre ve tutar metnin içinde yazar, süre değişince yenilenir.
   const infoDeal = h('p', { class: 'small' }, '');
   const paintInfo = () => {
-    const period = chosen.months === 12 ? '1 yıl' : `${chosen.months} ay`;
+    const period = chosen.trial ? '1 ay deneme' : chosen.months === 12 ? '1 yıl' : `${chosen.months} ay`;
     infoDeal.textContent = !foreign ? `Hizmet: Telafio aile planı, ${period}. Toplam tutar: ${money(chosen.amount_kurus)}, bütün vergiler dahil. Tek çekim; başka ücret alınmaz.`
       : euro ? `Hizmet: Telafio aile planı, ${period}. Toplam tutar: ${money(chosen.amount_kurus)}, KDV dahil. Tek çekim; başka ücret alınmaz.`
         : `Hizmet: Telafio aile planı, ${period}. Fiyat: ${money(chosen.amount_kurus)}. Eyaletinizde satış vergisi varsa ödeme sayfasında eklenir. Tek çekim; başka ücret alınmaz.`;
   };
   paintInfo();
   const okTerms = h('input', { type: 'checkbox', 'aria-label': 'Ön bilgilendirmeyi okudum, kabul ediyorum' });
-  const okNow = h('input', { type: 'checkbox', 'aria-label': 'Hizmet hemen başlasın, cayma hakkım yok' });
-  // Outside Turkey: Stripe is the seller of record. The right of withdrawal and its waiver are shown in Europe only.
+  // Every family, whatever the currency, can withdraw within 14 days and gets the whole amount back (owner's
+  // decision, 2026-12-25), so no waiver box is asked. Outside Turkey Stripe is the seller of record.
   const infoBox = foreign ? h('section', { class: 'card stack', style: 'gap: 8px' },
     h('h3', {}, 'Ön bilgilendirme'),
     h('p', { class: 'small muted' }, 'Satıcı: Stripe (Link). Ödemeyi, vergiyi ve makbuzu kayıtlı satıcı olarak Stripe yürütür; kart ekstrenizde LINK.COM ile başlayan bir ad görünür.'),
     infoDeal,
     h('p', { class: 'small' }, 'Hizmet, ödeme onaylanır onaylanmaz elektronik ortamda açılır; size bir ürün gönderilmez. Geçerli süreniz varken yenilerseniz yeni süre eskisinin bittiği günden başlar.'),
     h('p', { class: 'small' }, 'Otomatik yenileme yoktur: süre bitince kartınızdan para çekilmez, hesabınız ücretsiz plana geçer.'),
-    euro ? h('p', { class: 'small' }, 'Cayma hakkı: uzaktan satın alınan hizmetlerde kural olarak 14 gün içinde cayılabilir; ancak siz açıkça isteyip onayladığınızda hemen başlayan dijital hizmetlerde, hizmet başlayınca bu hak sona erer.') : null,
-    h('p', { class: 'small' }, 'İade: mükerrer ya da hatalı çekimde, ödeme alındığı hâlde plan açılamazsa ve hizmeti biz sona erdirirsek iade yapılır. Kullanılmayan süre için iade yapılmaz.'),
+    h('p', { class: 'small' }, 'Cayma hakkı: satın aldığınız günden sonraki 14 gün içinde, gerekçe göstermeden cayabilirsiniz; ödediğiniz tutarın tamamı iade edilir. Bunun için uygulamadaki "Bize yazın" bölümünden yazmanız yeterlidir.'),
+    h('p', { class: 'small' }, '14 günden sonra: mükerrer ya da hatalı çekimde, ödeme alındığı hâlde plan açılamazsa ve hizmeti biz sona erdirirsek iade yapılır. Bunların dışında kullanılmayan süre için iade yapılmaz.'),
     h('p', { class: 'small' }, 'İade isteğinizi makbuzdaki bağlantıdan Stripe\'a ya da uygulamadaki "Bize yazın" bölümünden bize iletebilirsiniz.'),
-    h('label', { class: 'row small pay-ok' }, okTerms, h('span', {}, 'Yukarıdaki bilgileri okudum; kullanım koşullarını ve iade koşullarını kabul ediyorum.')),
-    euro ? h('label', { class: 'row small pay-ok' }, okNow, h('span', {}, 'Hizmetin hemen başlamasını istiyorum; bu nedenle cayma hakkımın bulunmadığını biliyorum.')) : null)
+    h('label', { class: 'row small pay-ok' }, okTerms, h('span', {}, 'Yukarıdaki bilgileri okudum; kullanım koşullarını ve iade koşullarını kabul ediyorum.')))
   : h('section', { class: 'card stack', style: 'gap: 8px' },
     h('h3', {}, 'Ön bilgilendirme'),
     h('p', { class: 'small muted' }, PAY_SELLER.filter(Boolean).join(' · ')),
     infoDeal,
     h('p', { class: 'small' }, 'Hizmet, ödeme onaylanır onaylanmaz elektronik ortamda açılır; size bir ürün gönderilmez. Geçerli süreniz varken yenilerseniz yeni süre eskisinin bittiği günden başlar.'),
     h('p', { class: 'small' }, 'Otomatik yenileme yoktur: süre bitince kartınızdan para çekilmez, hesabınız ücretsiz plana geçer.'),
-    h('p', { class: 'small' }, 'Cayma hakkı: mesafeli sözleşmelerde kural olarak 14 gün içinde cayılabilir; ancak Mesafeli Sözleşmeler Yönetmeliği\'nin 15. maddesi uyarınca elektronik ortamda anında ifa edilen hizmetlerde cayma hakkı kullanılamaz. Aile planı ödemeyle birlikte hemen açılan bu türden bir hizmettir.'),
-    h('p', { class: 'small' }, 'İade: mükerrer ya da hatalı çekimde, ödeme alındığı hâlde plan açılamazsa ve hizmeti biz sona erdirirsek iade yapılır. Kullanılmayan süre için iade yapılmaz.'),
+    h('p', { class: 'small' }, 'Cayma hakkı: satın aldığınız günden sonraki 14 gün içinde, gerekçe göstermeden cayabilirsiniz; ödediğiniz tutarın tamamı iade edilir. Bunun için uygulamadaki "Bize yazın" bölümünden yazmanız yeterlidir.'),
+    h('p', { class: 'small' }, '14 günden sonra: mükerrer ya da hatalı çekimde, ödeme alındığı hâlde plan açılamazsa ve hizmeti biz sona erdirirsek iade yapılır. Bunların dışında kullanılmayan süre için iade yapılmaz.'),
     h('p', { class: 'small' }, 'Şikâyet: önce uygulamadaki "Bize yazın" bölümünden bize ulaşın. Anlaşamazsak Tüketici Hakem Heyeti\'ne ya da Tüketici Mahkemesi\'ne başvurabilirsiniz.'),
-    h('label', { class: 'row small pay-ok' }, okTerms, h('span', {}, 'Ön bilgilendirmeyi okudum; mesafeli satış sözleşmesini ve iade koşullarını kabul ediyorum.')),
-    h('label', { class: 'row small pay-ok' }, okNow, h('span', {}, 'Hizmetin hemen başlamasını istiyorum; bu nedenle cayma hakkımın bulunmadığını biliyorum.')));
+    h('label', { class: 'row small pay-ok' }, okTerms, h('span', {}, 'Ön bilgilendirmeyi okudum; mesafeli satış sözleşmesini ve iade koşullarını kabul ediyorum.')));
   const form = h('div', { class: 'stack', style: 'gap: 12px' },
     h('section', { class: 'card stack', style: 'gap: 8px' },
       h('h3', {}, 'Süre'), h('div', { class: 'chips' }, chips), priceNote,
@@ -337,8 +352,8 @@ async function viewPay() {
     payBtn);
   payBtn.onclick = async () => {
     if (foreign) {
-      if (!okTerms.checked || (euro && !okNow.checked)) {
-        toast('Devam etmek için onay kutularını işaretleyin.');
+      if (!okTerms.checked) {
+        toast('Devam etmek için onay kutusunu işaretleyin.');
         infoBox.scrollIntoView({ block: 'center' });
         return;
       }
@@ -353,8 +368,8 @@ async function viewPay() {
       toast('Fatura için ad soyad, adres ve telefon gerekli.');
       return;
     }
-    if (!okTerms.checked || !okNow.checked) {
-      toast('Devam etmek için iki onay kutusunu da işaretleyin.');
+    if (!okTerms.checked) {
+      toast('Devam etmek için onay kutusunu işaretleyin.');
       infoBox.scrollIntoView({ block: 'center' });
       return;
     }
@@ -371,7 +386,8 @@ async function viewPay() {
   };
   render(
     head(ended ? 'Premium\'u yenile' : renewing ? 'Süreyi uzat' : 'Aile planını aç',
-      ended ? `Premium ${planDateOf(offer.ends_at)} günü bitti.` : renewing ? `Premium ${planDateOf(offer.ends_at)} gününe kadar açık; yeni süre o günden başlar.` : 'Bütün çocuklarınızda günlük soru, deneme ve soru fotoğrafı sınırı kalkar.'),
+      ended ? `Premium ${planDateOf(offer.ends_at)} günü bitti.` : renewing ? `Premium ${planDateOf(offer.ends_at)} gününe kadar açık; yeni süre o günden başlar.`
+        : planTrialRunning(offer) ? `Deneme ${planDateOf(offer.trial_ends_at)} gününe kadar açık; yeni süre o günden başlar.` : 'Bütün çocuklarınızda günlük soru, deneme ve soru fotoğrafı sınırı kalkar.'),
     form, frameBox);
 }
 
@@ -385,7 +401,7 @@ async function payReturned(result) {
   let open = false;
   for (let i = 0; i < 10 && !open; i++) {
     const offer = await planOffer(true);
-    open = !!(offer && offer.ends_at && new Date(offer.ends_at) > new Date());
+    open = !!(offer && ((offer.ends_at && new Date(offer.ends_at) > new Date()) || planTrialRunning(offer)));
     if (!open) await new Promise((r) => setTimeout(r, 2500));
   }
   planForget();
@@ -447,6 +463,7 @@ function planCard() {
         ...planTermLines(offer, info),
         h('p', { class: 'small' }, `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme (sıraya girer, sıra gelince işlenir). Kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; ayarlarını Günlük plan'daki "Aile planında açılan ayarlar" bölümünden şimdiden yapabilirsiniz.`),
         h('p', { class: 'small muted' }, `Aile planı ${planOfferOpen(offer) ? planPriceLine(offer) : PLAN_PRICE}, ailedeki bütün çocuklar için.`),
+        planTrial(offer) ? h('p', { class: 'small' }, `İlk ay deneme: ${planMoney(planTrial(offer).amount_kurus, offer.currency)} ile aile planının tamamı bir ay açılır. Kartınız saklanmaz; ay bitince para çekilmez.`) : null,
         planPreview(),
         planUnlockButton(info, () => paint(true)));
     } else if (info.gift) {
@@ -456,7 +473,7 @@ function planCard() {
         h('p', { class: 'small' }, 'Soru ve deneme sınırı yok.'),
         h('p', { class: 'small muted' }, `Bu ay ${state.student?.display_name || ''}: ${info.paper_month} kâğıt denemenin ${info.paper_used} tanesi, ${info.books_month} yeni kitabın ${info.books_used} tanesi yüklendi. Haklar her ayın 1'inde yenilenir.`),
         ...planTermLines(offer, info),
-        planOfferOpen(offer) && offer.ends_at ? h('button', { class: 'block', onclick: () => go('odeme') }, 'Süreyi uzat') : null);
+        planOfferOpen(offer) && (offer.ends_at || offer.trial_ends_at) ? h('button', { class: 'block', onclick: () => go('odeme') }, offer.ends_at ? 'Süreyi uzat' : 'Aile planını al') : null);
     }
     box.replaceChildren(h('p', { class: 'label' }, 'Plan'), ...kids);
   };

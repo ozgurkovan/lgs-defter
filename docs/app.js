@@ -1490,7 +1490,7 @@ async function viewHome() {
   [mistake.entries, topic.entries, extra.entries] = await Promise.all([mistake.entries, topic.entries, extra.entries].map(poolFill));
   // Yüklenirken çıkış yapıldıysa ya da veli başka çocuğa geçtiyse bu sayfa çizilmez (giriş ekranının üstüne binmesin).
   if (state.student?.id !== p?.id) return;
-  // Bedava planda günde 20 soru (plan.js): önce hata tekrarı, sonra konu tekrarı, ek çalışma, kitap soruları sığar.
+  // Bedava planda günde 10 soru (plan.js): önce hata tekrarı, sonra konu tekrarı, ek çalışma, kitap soruları sığar.
   // BİLSEM soruları bu sınıra sayılmaz, kesilmez: kendi günlük sayısı yukarıda sınırlandı.
   const planLeft = planDailyLeft(planNow, planCounted(todayCount));
   if (planLeft !== Infinity) {
@@ -3251,6 +3251,65 @@ function netTrend(exams, results, subjects) {
   const bySubject = names.map((subject) => { const pts = series((r) => r.subject === subject); return { subject, count: pts.length, change: change(pts) }; });
   return { points, change: change(points), bySubject };
 }
+/* Advice for the parent: pure part (parent's request, 2026-12-28: "analyse this in our app and advise the parent"; same day:
+   "isn't doing a little but always what counts here?"). Regularity comes first, never the score or the number of questions.
+   A day counts when the child really tried at least ADVICE_DAY_MIN questions; a question skipped with "birlikte bakalım" is
+   not a try. The last 7 days are compared with the 21 days before them; when nothing has been solved yet today, the window ends
+   yesterday, so a report opened in the morning does not show an empty day. Exams solved in the app and the parent's own trials
+   are left out. plan: questions that really come per day (free plan limit included).
+   Returns [{ id, tone, ...numbers }], most important first; the texts are in adviceText. */
+const ADVICE_DAY_MIN = 5, ADVICE_MIN = 20, ADVICE_FAST = 5;
+function parentAdvice(rows, today, { plan = null, together = 0 } = {}) {
+  const dayOf = (r) => localDate(new Date(r.answered_at));
+  const work = rows.filter((r) => r.track !== 'check' && r.track !== 'deneme').map((r) => ({ ...r, day: dayOf(r) }));
+  const end = work.some((r) => r.day === today) ? today : addDays(today, -1);
+  const from = addDays(end, -6), before = addDays(end, -27);
+  const last = work.filter((r) => r.day >= from && r.day <= end), prev = work.filter((r) => r.day >= before && r.day < from);
+  const tried = (rs) => rs.filter((r) => !r.needs_help);
+  const pct = (rs) => (rs.length ? Math.round((rs.filter((r) => r.correct).length / rs.length) * 100) : null);
+  const daysOf = (rs) => { const by = {}; tried(rs).forEach((r) => { by[r.day] = (by[r.day] || 0) + 1; }); return Object.values(by).filter((n) => n >= ADVICE_DAY_MIN).length; };
+  if (last.length + prev.length < ADVICE_MIN) return [{ id: 'early', tone: 'info' }];
+  const first = work.reduce((a, r) => (r.day < a ? r.day : a), end);
+  const isNew = first > from; // started within the last 7 days: too early to speak about regularity
+  const days = daysOf(last), prevDays = daysOf(prev);
+  const triedLast = tried(last), triedPrev = tried(prev), ok = pct(triedLast), okPrev = pct(triedPrev);
+  // A lighter daily number, only when it is clearly below the present plan. 20 a day or fewer is already light (the free plan gives 10).
+  const lighter = (perDay) => { const n = Math.min(40, Math.max(10, Math.round(perDay / 5) * 5)); return plan > 20 && n <= plan * 0.8 ? n : null; };
+  const out = [];
+  if (isNew) out.push({ id: 'new', tone: 'info' });
+  else if (days >= 5) out.push({ id: 'steady', tone: 'good', days });
+  else {
+    const base = triedPrev.length && prevDays ? triedPrev.length / prevDays : triedLast.length / Math.max(1, days);
+    const usual = first <= addDays(before, 6) ? Math.round(prevDays / 3) : null; // days a week, only when it started in the first of the three weeks or earlier
+    const rare = days <= 2;
+    out.push({ id: rare ? 'rare' : 'gaps', tone: 'warn', days, usual: rare && usual >= 3 && usual > days ? usual : null,
+      good: rare && triedPrev.length >= ADVICE_MIN && okPrev >= 75 ? okPrev : null, plan: lighter(base / 2) });
+  }
+  const more = [];
+  const blank = last.filter((r) => r.needs_help);
+  const skips = last.length >= ADVICE_MIN && blank.length >= 8 && blank.length / last.length >= 0.2;
+  if (skips) {
+    const fast = blank.filter((r) => (r.duration_sec || 0) <= ADVICE_FAST).length;
+    more.push({ id: 'skips', tone: 'warn', n: last.length, blank: blank.length, fast: fast > blank.length / 2,
+      ok: triedLast.length >= ADVICE_MIN ? ok : null, same: triedLast.length >= ADVICE_MIN && triedPrev.length >= ADVICE_MIN && ok >= okPrev - 5,
+      plan: days >= 3 && !out.some((a) => a.plan) ? lighter(triedLast.length / days) : null });
+  }
+  const rushed = triedLast.filter((r) => !r.correct && (r.duration_sec || 0) <= ADVICE_FAST);
+  if (triedLast.length >= ADVICE_MIN && rushed.length >= 5 && rushed.length / triedLast.length >= 0.1) more.push({ id: 'rushes', tone: 'warn', n: triedLast.length, k: rushed.length });
+  // A subject that stays hard although the child works on it: four weeks, only questions that got more than a few seconds.
+  const effort = tried([...last, ...prev]).filter((r) => (r.duration_sec || 0) > ADVICE_FAST && r.questions?.subject);
+  const hard = [...new Set(effort.map((r) => r.questions.subject))].map((subject) => {
+    const mine = effort.filter((r) => r.questions.subject === subject), rest = effort.filter((r) => r.questions.subject !== subject);
+    return { subject, n: mine.length, right: mine.filter((r) => r.correct).length, ok: pct(mine), rest: rest.length >= ADVICE_MIN ? pct(rest) : null };
+  }).filter((x) => x.n >= ADVICE_MIN && x.ok < 60 && x.rest != null && x.rest - x.ok >= 10).sort((a, b) => a.ok - b.ok)[0];
+  if (hard) more.push({ id: 'hard', tone: 'warn', subject: hard.subject, n: hard.n, right: hard.right, rest: hard.rest });
+  const old = last.filter((r) => r.track === 'mistake');
+  if (last.length >= ADVICE_MIN && old.length / last.length >= 0.6 && pct(old) < 60) more.push({ id: 'old', tone: 'warn', share: Math.round((old.length / last.length) * 100) });
+  if (!skips && together >= 5) more.push({ id: 'together', tone: 'info', n: together });
+  const fixed = old.filter((r) => r.correct && !(r.confidence && r.confidence <= 50)).length;
+  return [...out, ...more.slice(0, 2), ...(fixed >= 3 ? [{ id: 'fixed', tone: 'good', n: fixed }] : [])]; // short on purpose: at most two worries
+}
+/* Advice for the parent: end */
 /* Tekrarlarda gelişim (velinin sorusu, 2026-12-13: "raporda yalnız denemelerle ilgili gelişmeler görülüyor, konu tekrarı
    veya hata tekrarı ile ilgili gelişmeleri de görebilmek mümkün mü?"). Son 8 hafta, bugünden geriye 7'şer günlük dilimler.
    Hata tekrarı ayrı, konu soruları (konu tekrarı, ek çalışma, konudan soru çöz) ayrı: her hafta kaç soru, yüzde kaçı doğru,
@@ -6835,15 +6894,17 @@ async function viewReport() {
     q(sb.from('topics').select('*').in('curriculum', curriculumSet(state.student)).in('grade', studentGrades(state.student))),
     q(sb.from('topic_status').select('*').eq('student_id', s)),
     q(sb.from('items').select('*').eq('student_id', s)),
-    q(sb.from('reviews').select('id, item_id, question_id, track, answer, correct, understood, needs_help, together_at, duration_sec, confident, confidence, hint_used, answered_at, questions(subject, topic_id)')
+    // Read in pages: a busy child passes the 1000 row limit within 30 days.
+    pagesAtOnce((count) => sb.from('reviews').select('id, item_id, question_id, track, answer, correct, understood, needs_help, together_at, duration_sec, confident, confidence, hint_used, answered_at, questions(subject, topic_id)', count ? { count: 'exact' } : undefined)
       .eq('student_id', s).eq('voided', false).gte('answered_at', addDays(localDate(), -30))),
     q(sb.from('submissions').select('id, kind, status, created_at, submitted_at, processed_at, result_note, exams(name), books(title)').or(`student_id.eq.${s},student_id.is.null`).neq('status', 'draft').order('created_at', { ascending: false }).limit(6)),
     // Görevin özetleri kimseye açık değildir (çocuk adı içerebilir); yalnızca son çalışmanın saati okunur.
     q(sb.rpc('last_job_run')).catch(() => null),
   ]);
-  const [feedbackRows, togetherRows] = await Promise.all([
+  const [feedbackRows, togetherRows, planNow] = await Promise.all([
     q(sb.from('question_feedback').select('kind, verdict, status').eq('student_id', s)),
     loadTogether(),
+    planInfo().catch(() => null),
   ]);
   const reviews = reviews30.filter((r) => r.answered_at >= addDays(localDate(), -14));
   const topicName = Object.fromEntries(topics.map((t) => [t.id, t]));
@@ -7266,7 +7327,13 @@ async function viewReport() {
   // Sekmeye dokununca yalnızca o sekmenin bölümleri görünür (velinin isteği, 2026-11-20: "Gün gün çalışmaya basınca yalnızca
   // o görünsün"): önceden sekmelerin üstünde her zaman duran deneme kutusu Denemeler'e, mesaj kutusu kendi sekmesine,
   // birlikte bakılacaklar (soru varsa, sayısıyla) kendi sekmesine taşındı.
+  // Advice comes first (parents only) and opens by itself when it says something new; otherwise the remembered tab opens.
+  const advice = state.profile.role === 'parent' ? parentAdvice(reviews30, today, {
+    plan: Math.min(planTotal(dailyPlan(state.student)), planNow?.daily_questions ?? Infinity), together: togetherRows.length }) : null;
+  const openTab = (id) => tabs.open(id);
+  openTab.has = (id) => id === 'zayif' || (id === 'birlikte' && togetherRows.length > 0);
   const tabs = reportTabs([
+    advice ? ['tavsiye', 'Tavsiye', () => [adviceCard(advice, openTab)]] : null,
     ['gun', 'Gün gün çalışma', () => [dayReport(reviews30, items, topicName)]],
     togetherRows.length ? ['birlikte', `Birlikte bakılacaklar (${togetherRows.length})`, () => [togetherBox(togetherRows)]] : null,
     state.profile.role === 'parent' ? ['mesaj', 'Mesaj', () => [messageBox()]] : null,
@@ -7282,7 +7349,7 @@ async function viewReport() {
       state.profile.role !== 'parent' ? null : !isTrStudent(state.student)
         ? 'Klavye dersleri Ayarlar\'daki Günlük plan\'dan açılır.'
         : 'Kelime kartları ve klavye dersleri Ayarlar\'daki Günlük plan\'dan açılır.')],
-  ].filter(Boolean));
+  ].filter(Boolean), advice && adviceIsNew(s, advice) ? 'tavsiye' : null);
   render(
     h('header', { class: 'stack', style: 'gap: 4px' },
       h('p', { class: 'label' }, isTeacherView() ? 'Öğretmen görünümü' : 'Veli raporu'), h('h1', {}, studentName ? `${studentName} nasıl gidiyor?` : 'Nasıl gidiyor?'),
@@ -7307,9 +7374,10 @@ function emptyNote(boxes, ...lines) {
 // sekmeninki görünür. Seçim localStorage'da (defter.reportTab) durur; o sekme artık yoksa (ör. birlikte bakılacak soru
 // kalmadıysa) ilk sekme açılır. { bar: sekme düğmeleri, body: bölümler } döner; düğmeye dokununca bölüm görünür, sekmeler
 // ekranın üstünden taşmışsa sayfa sekmelere kayar.
-function reportTabs(tabs) {
+function reportTabs(tabs, first = null) {
   let current = 'gun';
   try { current = localStorage.getItem('defter.reportTab') || 'gun'; } catch (e) { /* önemli değil */ }
+  if (first) current = first; // for this visit only; the remembered choice does not change
   if (!tabs.some(([id]) => id === current)) current = tabs[0][0];
   const panels = Object.fromEntries(tabs.map(([id, , make]) => [id, h('div', { class: 'stack report-panel', 'data-tab': id, hidden: id !== current }, make())]));
   const chips = tabs.map(([id, label]) => h('button', { class: 'chip', 'aria-pressed': String(id === current), 'data-tab': id, onclick: () => {
@@ -7321,7 +7389,65 @@ function reportTabs(tabs) {
   } }, label));
   const body = h('div', { class: 'stack report-tabs' }, ...Object.values(panels));
   const bar = h('div', { class: 'chips report-bar', role: 'tablist', 'aria-label': 'Rapor bölümleri' }, chips);
-  return { bar, body };
+  return { bar, body, open: (id) => { chips.find((c) => c.dataset.tab === id)?.click(); bar.scrollIntoView({ block: 'start' }); } };
+}
+
+/* Advice card (parents only, first tab of the report). Each advice: what the records show, then one thing to do. The numbers
+   cannot know the reason, so the card says "ask your child" and never blames the child or names a diagnosis. BETA: new rules. */
+function adviceText(a) {
+  const plan = a.plan ? `Günlük soru sayısını azaltın, ${a.plan} soru yeter: az ama her gün.` : null;
+  switch (a.id) {
+    case 'early': return { title: 'Tavsiye için henüz erken', say: ['Birkaç gün çalışınca burada ne yapabileceğinizi yazacağız.'], do: ['Az da olsa her gün çalışması yeterli.'] };
+    case 'new': return { title: 'Yeni başladı', say: ['İlk hafta alışma haftasıdır, sonuçlara bakmayın.'], do: ['Her gün aynı saatte kısa bir çalışma alışkanlığı kurun.'] };
+    case 'steady': return { title: 'Düzenli çalışıyor', say: [`Son 7 günün ${a.days} gününde çalıştı. Asıl başarı bu: az da olsa her gün.`], do: ['Bunu ona söyleyin. Soru sayısını artırmak için acele etmeyin.'] };
+    case 'gaps': return { title: 'Arada boş günler var', say: [`Son 7 günün ${a.days} gününde çalıştı.`, 'Az da olsa her gün çalışmak, bir günde çok soru çözmekten daha değerlidir.'],
+      do: [plan, 'Her gün aynı saatte 10 dakika ayırın.'], settings: !!a.plan };
+    case 'rare': return { title: 'Çalışma seyrekleşti', say: [a.days ? `Son 7 günün yalnızca ${a.days} gününde çalıştı.` : 'Son 7 günde düzenli çalıştığı bir gün yok.',
+      a.usual ? `Önceki üç haftada haftada yaklaşık ${a.usual} gün çalışıyordu.` : null,
+      a.good ? `O haftalarda denediği soruların %${a.good} kadarı doğruydu: sorun bilgisi değil, isteği ya da zamanı olabilir.` : null,
+      'Hastalık, gezi ya da sınav haftası da olabilir.'],
+      do: [plan, 'Birkaç soruyla yeniden başlayın. İlk günlerde yanında oturun, cevabı kendisi versin.'], settings: !!a.plan };
+    case 'skips': return { title: 'Çok soruyu denemeden geçiyor', say: [
+      a.fast ? `Son 7 günde ${a.n} sorunun ${a.blank} tanesini "birlikte bakalım" deyip boş geçti, çoğunu birkaç saniyede.` : `Son 7 günde ${a.n} sorunun ${a.blank} tanesini "birlikte bakalım" deyip boş geçti.`,
+      a.ok != null ? `Denediği soruların %${a.ok} kadarı doğru.` : null,
+      a.same ? 'Bu oran önceki haftalara göre düşmemiş: bilgisi gerilemiş görünmüyor, sıkılmış ya da bunalmış olabilir.' : null],
+      do: [plan, 'Kızmadan hangisinin zor geldiğini sorun. Günde 10 dakika oturup boş geçtiklerinden 2-3 tanesine birlikte bakın.'], tab: ['birlikte', 'Birlikte bakılacakları aç'], settings: !!a.plan };
+    case 'rushes': return { title: 'Bazı soruları acele cevaplıyor', say: [`Son 7 günde cevapladığı ${a.n} sorunun ${a.k} tanesi birkaç saniyede verilmiş yanlış cevap.`],
+      do: ['Bitirdiği için değil, dikkatle okuduğu için övün. Az soru, sakin okuma yeter.'] };
+    case 'hard': return { title: 'Bir derste zorlanıyor', say: [h('b', {}, SUBJECTS[a.subject]?.name || a.subject), ': ', `son 4 haftada uğraştığı ${a.n} sorunun ${a.right} tanesi doğru.`, ' ', `Öbür derslerde doğru oranı %${a.rest}.`], joined: true,
+      do: ['Tek bir konu seçin, önce anlatımına birlikte bakın, sonra birkaç soru çözsün.'], tab: ['zayif', 'Zayıf konuları aç'] };
+    case 'old': return { title: 'Hep zorlandığı sorularla karşılaşıyor', say: [`Son 7 günde sorularının %${a.share} kadarı daha önce yanlış yaptıklarından geldi. Bu, hevesini kırabilir.`],
+      do: ['Arada iyi bildiği bir konudan da birkaç soru çözsün.'] };
+    case 'together': return { title: 'Birlikte bakmanızı bekleyen sorular var', say: [`${a.n} soru bekliyor.`], do: ['Hepsi birden değil, günde 2-3 tanesi yeter.'], tab: ['birlikte', 'Birlikte bakılacakları aç'] };
+    case 'fixed': return { title: 'Bunu övün', say: [`Son 7 günde eski yanlışlarından gelen ${a.n} soruyu doğru yaptı.`], do: ['Ona "Geçen sefer yapamadığını bu kez yaptın" deyin.'] };
+    default: return null;
+  }
+}
+// New advice for this child on this device: the set of advices differs from the one shown last (numbers alone do not count).
+function adviceIsNew(student, list) {
+  if (list.every((a) => a.tone === 'info')) return false; // "too early" is no reason to take the first place
+  const key = 'defter.advice.' + student, now = list.map((a) => a.id).join();
+  try {
+    if (localStorage.getItem(key) === now) return false;
+    localStorage.setItem(key, now);
+    return true;
+  } catch (e) { return false; }
+}
+function adviceCard(list, openTab) {
+  return h('section', { class: 'card stack advice-card', style: 'gap: 14px' },
+    h('div', { class: 'row' }, h('h2', {}, 'Bu hafta için tavsiye'), betaTag()),
+    list.map((a) => {
+      const x = adviceText(a);
+      if (!x) return null;
+      const say = x.say.filter(Boolean), todo = x.do.filter(Boolean);
+      return h('div', { class: `advice advice-${a.tone} stack`, 'data-advice': a.id, style: 'gap: 6px' },
+        h('h3', {}, x.title),
+        x.joined ? h('p', {}, say) : say.map((p) => h('p', {}, p)),
+        h('div', { class: 'note stack', style: 'gap: 4px' }, h('b', { class: 'small' }, a.tone === 'good' ? 'Ne diyebilirsiniz?' : 'Ne yapabilirsiniz?'), todo.map((p) => h('p', {}, p))),
+        x.settings ? h('button', { onclick: () => go('settings') }, 'Günlük planı aç') : null,
+        x.tab && openTab.has(x.tab[0]) ? h('button', { onclick: () => openTab(x.tab[0]) }, x.tab[1]) : null);
+    }),
+    h('p', { class: 'small muted' }, 'Bu tavsiyeler uygulamadaki sayılardan çıkar. Nedenini sayılar bilemez; en doğrusunu çocuğunuza sorarak öğrenirsiniz.'));
 }
 
 /* Gün gün çalışma (son 30 gün): seçili günde konu konu kaç soru, kaçı doğru, kaçı yanlış, ne kadar sürdü.
