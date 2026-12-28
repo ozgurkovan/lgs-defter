@@ -40,8 +40,12 @@ const feedDecay = (unit) => (FEED_DECAY * Math.min(Math.max(0, unit || 0), FEED_
 // planın yarısını ve tamamını çözdüğü gün ikramiye (doğru sayısından bağımsız: zorlanan çocuğun kahramanı aç kalmasın);
 // ilk denemede doğru dört kelime kartı 1; günün klavye dersleri (yıldızlı, günlük ders sayısına kadar) ve Kelime roketi
 // (günlük sınıra kadar: oyun soru çözmenin yerini almasın).
+// The whole history is counted again with today's plan, so a lighter plan used to take back bronze that was already earned
+// and spent: the balance fell to 0 and new right answers did not show (2026-12-28). The rates therefore never go below
+// those of the 35-question plan the prices are based on; the thresholds still follow the plan.
 function feedEarned(days, unit, typingGoal) {
-  const half = Math.max(1, Math.round(unit * 0.1)), lesson = Math.max(1, Math.round(unit * 0.05)), gameCap = Math.max(2, Math.round(unit * 0.1));
+  const rate = Math.max(unit, FEED_PRICE_PLAN);
+  const half = Math.round(rate * 0.1), lesson = Math.round(rate * 0.05), gameCap = Math.round(rate * 0.1);
   const sum = { correct: 0, bonus: 0, words: 0, typing: 0, game: 0 };
   for (const d of days || []) {
     sum.correct += d.correct || 0;
