@@ -4,7 +4,8 @@
    Bronz altından ayrı paradır: altın araçlara ve eşyalara, bronz yalnızca yemeğe gider. Kahraman ana sayfada çocuğu
    çalışmaya çağırır: yardım ister, suçlamaz. Veli çocuk başına açıp kapatır (Ayarlar → Günlük plan; 7. sınıfa kadar açık
    gelir, 8. sınıftan sonra kapalı: büyük çocuğa çocukça gelebilir), hastalıkta ve tatilde açlığı dondurur.
-   Veritabanı: supabase/hero-feed.sql (hero_meals, hero_feed_stats, profiles.hero_feed / hero_feed_at / hero_pauses). */
+   Veritabanı: supabase/hero-feed.sql (hero_meals, profiles.hero_feed / hero_feed_at / hero_pauses) ve
+   supabase/plan-history.sql (hero_feed_stats, her günün planı). */
 
 /* Besleme: saf kısım (tools/test-feed.mjs bunu dener) */
 
@@ -40,23 +41,40 @@ const feedDecay = (unit) => (FEED_DECAY * Math.min(Math.max(0, unit || 0), FEED_
 // planın yarısını ve tamamını çözdüğü gün ikramiye (doğru sayısından bağımsız: zorlanan çocuğun kahramanı aç kalmasın);
 // ilk denemede doğru dört kelime kartı 1; günün klavye dersleri (yıldızlı, günlük ders sayısına kadar) ve Kelime roketi
 // (günlük sınıra kadar: oyun soru çözmenin yerini almasın).
-// The whole history is counted again with today's plan, so a lighter plan used to take back bronze that was already earned
-// and spent: the balance fell to 0 and new right answers did not show (2026-12-28). The rates therefore never go below
-// those of the 35-question plan the prices are based on; the thresholds still follow the plan.
-function feedEarned(days, unit, typingGoal) {
-  const rate = Math.max(unit, FEED_PRICE_PLAN);
-  const half = Math.round(rate * 0.1), lesson = Math.round(rate * 0.05), gameCap = Math.round(rate * 0.1);
+// The rates never go below those of the 35-question plan the prices are based on.
+function feedRates(unit) {
+  const rate = Math.max(unit || 0, FEED_PRICE_PLAN);
+  return { half: Math.round(rate * 0.1), lesson: Math.round(rate * 0.05), gameCap: Math.round(rate * 0.1) };
+}
+// The plans in force on a day (supabase/plan-history.sql): the last one that began before it and those that began on it.
+// Days before the history began take its first plan. plans: [{ day, unit, typing }], oldest first.
+function feedPlansOn(day, plans) {
+  let from = 0;
+  while (from + 1 < plans.length && !(plans[from + 1].day >= day)) from++;
+  return plans.slice(from).filter((x, i) => i === 0 || x.day === day);
+}
+// Every day is counted with its own plan, so changing the plan never takes back bronze that was already earned (it did on
+// 2026-12-28: a plan went from 35 to 18, the balance fell to 0 and new right answers did not show). On the day of a change
+// the plan that pays more counts. Without a history all days are counted with today's plan.
+function feedEarned(days, unit, typingGoal, plans) {
+  const now = { unit, typing: typingGoal }, list = Array.isArray(plans) && plans.length ? plans : null;
   const sum = { correct: 0, bonus: 0, words: 0, typing: 0, game: 0 };
+  const pay = (d, p) => {
+    const r = feedRates(p.unit), answered = d.answered || 0;
+    const bonus = (answered >= Math.ceil(p.unit / 2) ? r.half : 0) + (answered >= p.unit ? r.half : 0);
+    const typing = Math.min(d.lessons || 0, p.typing || 0) * r.lesson, game = Math.min(r.gameCap, Math.floor((d.game_chars || 0) / FEED_GAME_CHARS));
+    return { bonus, typing, game, total: bonus + typing + game };
+  };
   for (const d of days || []) {
+    const best = (list ? feedPlansOn(d.day, list) : [now]).map((p) => pay(d, p)).reduce((a, b) => (b.total > a.total ? b : a));
     sum.correct += d.correct || 0;
-    if ((d.answered || 0) >= Math.ceil(unit / 2)) sum.bonus += half;
-    if ((d.answered || 0) >= unit) sum.bonus += half;
     sum.words += d.words || 0;
-    sum.typing += Math.min(d.lessons || 0, typingGoal || 0) * lesson;
-    sum.game += Math.min(gameCap, Math.floor((d.game_chars || 0) / FEED_GAME_CHARS));
+    sum.bonus += best.bonus;
+    sum.typing += best.typing;
+    sum.game += best.game;
   }
   sum.words = Math.floor(sum.words / FEED_WORDS_PER);
-  return { ...sum, total: sum.correct + sum.bonus + sum.words + sum.typing + sum.game, half, lesson, gameCap };
+  return { ...sum, total: sum.correct + sum.bonus + sum.words + sum.typing + sum.game, ...feedRates(unit) };
 }
 // from ile to arasında açlığın işlediği süre (ms): dondurulan aralıklar düşülür.
 function feedActiveMs(from, to, pauses) {
@@ -152,7 +170,9 @@ async function loadFeed(p = state.student, withHero = true) {
   ]);
   if (!stats) return null;
   const unit = Math.max(1, planTotal(dailyPlan(p)));
-  const parts = feedEarned(stats.days, unit, typingPerDay(p));
+  const planned = (x) => ({ ...p, ...(x.plan || {}) });
+  const plans = (stats.plans || []).map((x) => ({ day: x.day, unit: Math.max(1, planTotal(dailyPlan(planned(x)))), typing: typingPerDay(planned(x)) }));
+  const parts = feedEarned(stats.days, unit, typingPerDay(p), plans);
   const decay = feedDecay(unit);
   const sat = feedSatiety(meals[0] ? { after: meals[0].after, at: meals[0].fed_at } : null, since, Date.now(), p.hero_pauses, decay);
   const fs = { p, unit, since, decay, parts, spent: stats.spent, balance: Math.max(0, parts.total - stats.spent), sat, meals, hero, paused: feedPaused(p),
