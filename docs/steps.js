@@ -553,21 +553,25 @@ async function stepsFlush() {
   const ids = [...batch.keys()], found = new Map();
   try {
     for (let i = 0; i < ids.length; i += 100) {
-      const { data, error } = await sb.from('questions').select('id, steps').in('id', ids.slice(i, i + 100));
+      const { data, error } = await sb.from('questions').select('id, steps, topic_id').in('id', ids.slice(i, i + 100));
       if (error) break;
-      for (const r of data || []) found.set(r.id, stepsClean(r.steps));
+      for (const r of data || []) {
+        const st = stepsClean(r.steps);
+        if (st) st.topicId = r.topic_id; // the words of that topic are marked (terms.js)
+        found.set(r.id, st);
+      }
     }
   } catch (e) { /* adım yok sayılır */ }
   for (const [id, resolve] of batch) resolve(found.get(id) || null);
 }
 // Çözüm kutusu: kısa çözüm ve (adımları yazılmışsa) "Adım adım anlat". opts: cls (notun sınıfı), style, steps (verilirse
-// sorgu yapılmaz).
+// sorgu yapılmaz), topicId (steps given: the topic whose words are marked).
 function solutionBox(text, qid, opts = {}) {
-  const { cls = 'note small', style = '', steps } = opts;
+  const { cls = 'note small', style = '', steps, topicId } = opts;
   const box = h('div', { class: 'stack solution-box', style: `gap: 6px${style ? `; ${style}` : ''}` });
   if (text) box.append(h('div', { class: cls }, text));
   const add = (st) => { if (st?.length) box.append(h('button', { class: 'small steps-open', onclick: (e) => e.currentTarget.replaceWith(stepsView(st)) }, '🪜 Adım adım anlat')); };
-  if (Array.isArray(steps)) add(stepsClean(steps));
+  if (Array.isArray(steps)) { const st = stepsClean(steps); if (st) st.topicId = topicId; add(st); }
   else if (qid) stepsLoad(qid).then(add);
   return box;
 }
@@ -624,10 +628,12 @@ function stepsView(steps) {
       h('ol', { class: 'steps-list' }, steps.slice(0, shown).map((st, i) => {
         const figHtml = stepFigure(st.fig, comma), fig = figHtml ? h('div', { class: 'step-fig own-text' }) : null;
         if (fig) fig.innerHTML = figHtml;
+        const text = h('p', { class: 'own-text' }, st.text), card = h('div', { class: 'term-slot' });
+        if (typeof termMark === 'function' && steps.topicId) termMark(text, st.text, steps.topicId, card);
         return h('li', { class: 'step' + (i === shown - 1 ? ' now' : '') },
-          h('div', { class: 'step-row' }, h('p', { class: 'own-text' }, st.text),
+          h('div', { class: 'step-row' }, text,
             canSay ? h('button', { class: 'ghost small step-say', 'aria-label': 'Sesli oku', onclick: () => stepSpeak(st.text) }, '🔊', betaTag()) : null),
-          fig);
+          card, fig);
       })),
       h('div', { class: 'row' },
         shown > 1 ? h('button', { class: 'ghost small', onclick: () => { shown--; paint(); } }, '‹ Önceki adım') : null,

@@ -724,6 +724,17 @@ button.battle-pill:disabled { opacity: 0.5; cursor: default; }
 .step-row p { margin: 0; flex: 1; line-height: 1.5; }
 .step-say { flex: none; padding: 0 6px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .step-say .beta-tag { margin-left: 0; }
+/* Words that open a small card inside a step (terms.js): dotted underline, the card under the step's text. */
+.term, .term:hover {
+  display: inline; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 3px; background: none; box-shadow: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 4px;
+}
+.term[aria-expanded="true"] { color: var(--accent); text-decoration-style: solid; }
+.term-slot:empty { display: none; }
+.step.term-on { opacity: 1; }
+.term-card { gap: 6px; margin-top: 8px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 10px; background: var(--paper); }
+.term-card p { margin: 0; line-height: 1.5; }
+.term-close { min-height: 0; padding: 2px 8px; }
 .lesson-chips .listen-btn { flex: 0 1 auto; max-width: 100%; text-align: left; } /* uzun cümle satır kırar */
 /* Deneme aşamasındaki özelliğin küçük etiketi (steps.js: betaTag). */
 .beta-tag {

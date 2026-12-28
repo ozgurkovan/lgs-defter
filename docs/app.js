@@ -2253,7 +2253,7 @@ const togetherKind = (r) => (r.needs_help ? 'help' : r.understood === false ? 'n
 
 // Konunun ortak anlatımı, kapalı kutuda (anlatımı olan konularda; yoksa boş kalır). Birlikte çöz kartında ve öğrencinin
 // birlikte bakılacaklar kartında (velinin isteği, 2026-12-13: "konu anlatımı ile ilgili bir düğme de yoktu").
-function lessonDetails(topicId) {
+function lessonDetails(topicId, label = '📖 Bu konunun anlatımı') {
   const slot = h('div', { class: 'lesson-slot' });
   if (!topicId) return slot;
   lessonIndex().then((ids) => {
@@ -2266,7 +2266,7 @@ function lessonDetails(topicId) {
       if (!lesson) return box.append(h('p', { class: 'small error' }, 'Anlatım yüklenemedi, tekrar dene.'));
       lessonRunOpen(topicId);
       box.append(lessonView(lesson, { detail: true, report: lessonReport(topicId), onProgress: (p) => { if (p.finished) lessonRunFinish(topicId, p); } }));
-    } }, h('summary', {}, '📖 Bu konunun anlatımı')));
+    } }, h('summary', {}, label)));
   });
   return slot;
 }
