@@ -994,6 +994,19 @@ const CONSENT_TEXT = [
   ['Silme ve sorular', 'Bir çocuğun hesabını ve fotoğraflarını Ayarlar → Aile bölümünden silebilirsiniz. Kendi hesabınızı Ayarlar sayfasının en altındaki “Hesabımı sil” ile silebilirsiniz. Yedeklerdeki kopyalar en geç 30 gün içinde silinir. Bilgilerinizin bir kopyasını Ayarlar → Bize yazın bölümünden isteyebilirsiniz.'],
   ['Onayınız', 'Hesap açarak 18 yaşından büyük olduğunuzu, ekleyeceğiniz çocukların velisi ya da yasal temsilcisi olduğunuzu ve bilgilerin yukarıda anlatıldığı şekilde işlenmesini kabul ettiğinizi onaylarsınız.'],
 ];
+// Where the family heard of us: a short tag from the link (?kaynak=google-lgs, or utm_source). It stays on this device
+// until sign-up and is stored once with the sign-up (supabase/signup-source.sql); nothing later is tied to it.
+const SOURCE_KEY = 'telafio.source';
+function signupSource() {
+  const clean = (v) => (v || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+  try {
+    const q = new URLSearchParams(location.search);
+    const now = clean(q.get('kaynak') || q.get('utm_source'));
+    if (now) localStorage.setItem(SOURCE_KEY, now);
+    return now || clean(localStorage.getItem(SOURCE_KEY));
+  } catch (e) { return ''; }
+}
+signupSource(); // read it on arrival: the parent may look around before opening the sign-up form
 function viewSignup() {
   history.replaceState(null, '');
   let preset = '';
@@ -1014,10 +1027,11 @@ function viewSignup() {
     btn.disabled = true;
     try {
       await familyCall({ action: 'signup', name: name.value.trim(), email: email.value.trim(), password: pass.value,
-        code: code.value.trim().toUpperCase(), consent: true, consent_version: CONSENT_VERSION });
+        code: code.value.trim().toUpperCase(), consent: true, consent_version: CONSENT_VERSION, source: signupSource() || undefined });
     } catch (err) { btn.disabled = false; return say(err.message || 'Hesap açılamadı.'); }
     const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
     if (error) { btn.disabled = false; viewLogin(); return toast('Hesabınız açıldı. Giriş yapın.'); }
+    try { localStorage.removeItem(SOURCE_KEY); } catch (e2) { /* nothing to clear */ }
     try { history.replaceState(null, '', location.pathname); } catch (e2) { /* adres değiştirilemedi */ }
     start().catch((err) => render(failBox(err)));
   } },
@@ -3509,7 +3523,9 @@ async function viewSend() {
     h('section', { class: 'card stack', style: 'gap: 8px' },
       h('h2', {}, 'Kâğıt deneme'),
       h('p', { class: 'small muted' }, 'Kâğıt üzerinde bir deneme mi çözdün? Fotoğraflarını gönder, ben notlandırayım.'),
-      planNow.paper_month != null ? h('p', { class: 'small muted quota-line' }, `Bu ay ${planNow.paper_month} kâğıt denemenin ${planNow.paper_used} tanesi yüklendi.`) : null,
+      planNow.paper_month ? h('p', { class: 'small muted quota-line' }, `Bu ay ${planNow.paper_month} kâğıt denemenin ${planNow.paper_used} tanesi yüklendi.`) : null,
+      planNow.paper_month === 0 ? h('p', { class: 'note small quota-line' }, 'Kâğıt deneme yükleme şu an kapalı. Velin Ayarlar\'dan açabilir.') : null,
+      planRewardNote(planNow, state.profile?.role === 'parent'),
       h('button', { class: 'block', disabled: planPaperLeft(planNow) <= 0 ? true : null, onclick: () => go('paper') }, 'Kâğıt denemeyi yükle')),
     added.length ? h('section', { class: 'stack' },
       h('h2', {}, 'Gönderdiğin sorular'),

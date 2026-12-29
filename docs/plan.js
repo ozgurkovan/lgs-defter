@@ -1,7 +1,7 @@
 /* Plan sınırları (velinin isteği, 2026-11-22: "20 soru sınırını yapalım, kullanıcılar unlock yapabilsinler… deneme, kitap
    yüklemesi yapabilecekler ama onun da bir limiti olsun, mesela ayda 6 deneme, paralıda bile").
    Bedava plan: günde 10 soru, 2026-12-28'e kadar 20 (hata ve konu tekrarı, ek çalışma, konu çalışması, kitap soruları birlikte; kelime kartı ve
-   klavye ayrı), uygulamada haftada bir deneme, haftada 10 soru fotoğrafı ve ayda 1 kâğıt deneme (velinin isteği, 2026-11-25:
+   klavye ayrı), uygulamada haftada bir deneme, haftada 10 soru fotoğrafı (kâğıt deneme yükleme 2026-12-29'da bedavada kapatıldı; velinin isteği, 2026-11-25:
    "bedavalar haftada en fazla 10 soru yükleyebilsin, deneme ayda 1 tane, sonrasında premium istesin"), kitap yükleme kapalı. Aile planı: soru ve deneme sınırı yok, ayda 6 kâğıt
    deneme ve 2 yeni kitap. Hediye abonelikte sınır yok. Sayılar veritabanından gelir (supabase/plan-limits.sql, plan_limits);
    okunamazsa hiçbir şey kısıtlanmaz. Çocuğa teklif gösterilmez: yalnızca "bugünlük bu kadar"; "Kilidi aç" yalnızca velide. */
@@ -23,6 +23,12 @@ function planNorm(raw) {
     process_day: num(raw.process_day),
     paper_month: num(raw.paper_month), books_month: num(raw.books_month),
     paper_used: num(raw.paper_used) || 0, books_used: num(raw.books_used) || 0, requested_at: raw.requested_at || null,
+    // Free plan: this month's paper exam was earned with last month's work (paper_earned); paper_reward tells what earns
+    // next month's and how far the child is: { days, percent, papers, now: { days, percent, exams } }.
+    paper_earned: !!raw.paper_earned,
+    paper_reward: raw.paper_reward && num(raw.paper_reward.days) ? {
+      days: num(raw.paper_reward.days), percent: num(raw.paper_reward.percent), papers: num(raw.paper_reward.papers) || 1,
+      now: { days: num(raw.paper_reward.now?.days) || 0, percent: num(raw.paper_reward.now?.percent) } } : null,
     // Aile planına bağlı özellikler: yabancı dil (kelime kartları), klavye dersleri ve oyunu, asker / balerin kahraman.
     words: raw.words !== false, typing: raw.typing !== false, army: raw.army !== false,
     // BİLSEM alıştırmalarının günlük sınırı (velinin isteği, 2026-12-07: "bedava ise günlük 10 soru ile limitli olsun"):
@@ -461,7 +467,10 @@ function planCard() {
     if (info.plan === 'free') {
       kids.push(h('h2', {}, planEnded(offer) ? 'Premium bitti' : 'Bedava plan'),
         ...planTermLines(offer, info),
-        h('p', { class: 'small' }, `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme (sıraya girer, sıra gelince işlenir). Kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; ayarlarını Günlük plan'daki "Aile planında açılan ayarlar" bölümünden şimdiden yapabilirsiniz.`),
+        h('p', { class: 'small' }, info.paper_month > 0 && !info.paper_earned
+          ? `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme (sıraya girer, sıra gelince işlenir). Kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; ayarlarını Günlük plan'daki "Aile planında açılan ayarlar" bölümünden şimdiden yapabilirsiniz.`
+          : `Günde ${info.daily_questions} soru (tekrarlar, ek çalışma, konu çalışması ve kitap soruları birlikte), uygulamada haftada ${info.exams_week} deneme, haftada ${info.question_week} soru fotoğrafı (sıraya girer, sıra gelince işlenir). Kâğıt deneme ve kitap yükleme, İngilizce kelime kartları, klavye dersleri ve oyunu, asker ve balerin kahraman kapalı; ayarlarını Günlük plan'daki "Aile planında açılan ayarlar" bölümünden şimdiden yapabilirsiniz.`),
+        planRewardNote(info, true),
         h('p', { class: 'small muted' }, `Aile planı ${planOfferOpen(offer) ? planPriceLine(offer) : PLAN_PRICE}, ailedeki bütün çocuklar için.`),
         planTrial(offer) ? h('p', { class: 'small' }, `İlk ay deneme: ${planMoney(planTrial(offer).amount_kurus, offer.currency)} ile aile planının tamamı bir ay açılır. Kartınız saklanmaz; ay bitince para çekilmez.`) : null,
         planPreview(),
@@ -524,29 +533,57 @@ function planUploadLock(info, kind) {
     return h('section', { class: 'card stack quota-lock', style: 'gap: 8px; margin-top: 6vh' },
       h('h2', {}, 'Kitap yükleme kapalı'),
       h('p', { class: 'muted' }, parent
-        ? `Bedava planda kitap yüklenmez; haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme gönderilir. Aile planında kitap da açılır.`
+        ? (info.paper_month > 0
+          ? `Bedava planda kitap yüklenmez; haftada ${info.question_week} soru fotoğrafı ve ayda ${info.paper_month} kâğıt deneme gönderilir. Aile planında kitap da açılır.`
+          : `Bedava planda kitap yüklenmez; haftada ${info.question_week} soru fotoğrafı gönderilir. Aile planında kitap da açılır.`)
         : 'Kitap yükleme şu an kapalı. Velin Ayarlar\'dan açabilir. Yapamadığın soruların fotoğrafını gönderebilirsin.'),
       askBtn(),
       parent ? planUnlockButton(info, () => go(state.tab, 'replace')) : null,
       h('button', { class: 'block', onclick: goBack }, 'Geri dön'));
   }
   if (kind === 'deneme' && planPaperLeft(info) <= 0) {
-    // Bedavada ayda 1 kâğıt deneme; fazlası aile planında (teklif yalnızca velide).
+    // The free plan has no paper exam uploads (user's decision, 2026-12-29: "bedava planda deneme upload edemesin");
+    // a plan with a monthly number is locked when the month's uploads are used up. The offer is shown to the parent only.
+    const closed = info.paper_month === 0;
     return h('section', { class: 'card stack quota-lock', style: 'gap: 8px; margin-top: 6vh' },
-      h('h2', {}, 'Bu ayın kâğıt denemeleri tamam'),
-      h('p', { class: 'muted' }, free && parent
+      h('h2', {}, closed ? 'Kâğıt deneme yükleme kapalı' : 'Bu ayın kâğıt denemeleri tamam'),
+      h('p', { class: 'muted' }, closed
+        ? (parent ? 'Bedava planda kâğıt deneme yüklenmez. Aile planında kâğıt deneme ve kitap yüklenir, soru fotoğrafı sınırsızdır. Uygulamadaki denemeler ve soru fotoğrafları açık.'
+          : 'Kâğıt deneme yükleme şu an kapalı. Velin Ayarlar\'dan açabilir. Uygulamadaki denemeler ve soru fotoğrafları açık.')
+        : free && parent
         ? `Bu ay ${info.paper_month} kâğıt deneme yüklendi; yeni hak ${planMonthStart()} günü açılır. Aile planında daha çok kâğıt deneme ve kitap yüklenir, soru fotoğrafı sınırsızdır.`
+        : info.paper_earned ? `Bu ay ${info.paper_month} kâğıt deneme yüklendi. Uygulamadaki denemeler ve soru fotoğrafları açık.`
         : `Bu ay ${info.paper_month} kâğıt deneme yüklendi. Yeni hak ${planMonthStart()} günü açılır. Uygulamadaki denemeler ve soru fotoğrafları açık.`),
+      planRewardNote({ ...info, paper_earned: false }, parent), // towards next month's upload
       free ? askBtn() : null,
       free && parent ? planUnlockButton(info, () => go(state.tab, 'replace')) : null,
       h('button', { class: 'block', onclick: goBack }, 'Geri dön'));
   }
   return null;
 }
+/* The free plan's paper exam reward (user, 2026-12-29: "sürekli çalışan, denemelerden iyi alanlara"): a note saying that
+   this month's upload was earned, or what earns next month's and where the child stands. No price, no offer: it is shown
+   to the child too. Null when the plan has no reward. */
+function planRewardNote(info, parent) {
+  if (!info || info.plan !== 'free') return null;
+  const rw = info.paper_reward;
+  if (info.paper_earned && info.paper_month > 0) {
+    return h('p', { class: 'note small quota-line', 'data-reward': '1' }, parent
+      ? `Geçen ay düzenli çalışıp denemelerde iyi yaptığı için bu ay ${info.paper_month} kâğıt deneme yüklenebilir.`
+      : `Geçen ay düzenli çalıştın ve denemelerde iyi yaptın: bu ay ${info.paper_month} kâğıt deneme yükleyebilirsin.`);
+  }
+  if (!rw) return null;
+  return h('p', { class: 'note small quota-line', 'data-reward': '1' },
+    parent
+      ? `Bir ay içinde ${rw.days} gün çalışan ve uygulamadaki denemelerde %${rw.percent} yapan çocuk, sonraki ay ${rw.papers} kâğıt deneme yükler.`
+      : `Bir ay içinde ${rw.days} gün çalışır ve uygulamadaki denemelerde %${rw.percent} yaparsan sonraki ay ${rw.papers} kâğıt deneme yükleyebilirsin.`,
+    ' ',
+    rw.now.percent == null ? `Bu ay şimdiye kadar: ${rw.now.days} gün, henüz deneme yok.` : `Bu ay şimdiye kadar: ${rw.now.days} gün, denemeler %${rw.now.percent}.`);
+}
 // Yükleme sayfasının başındaki sayaç satırı (ücretli ailede); sınır yoksa null.
 function planUploadLine(info, kind) {
   if (kind === 'soru' && info.question_week != null) return h('p', { class: 'small muted quota-line' }, `Bu hafta ${info.question_week} soru fotoğrafının ${info.question_used} tanesi gönderildi.`);
-  if (kind === 'deneme' && info.paper_month != null) return h('p', { class: 'small muted quota-line' }, `Bu ay ${info.paper_month} kâğıt denemenin ${info.paper_used} tanesi yüklendi.`);
+  if (kind === 'deneme' && info.paper_month) return h('p', { class: 'small muted quota-line' }, `Bu ay ${info.paper_month} kâğıt denemenin ${info.paper_used} tanesi yüklendi.`);
   if (kind === 'okuma' && info.books_month != null) return h('p', { class: 'small muted quota-line' }, `Bu ay ${info.books_month} yeni kitabın ${info.books_used} tanesi eklendi; eklediğin kitaba sayfa göndermek sayılmaz.`);
   return null;
 }
