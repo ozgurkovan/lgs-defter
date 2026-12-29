@@ -229,7 +229,9 @@ function lessonAskBox(ask, done, opts = {}) {
       else if (miss(reveal)) check.hidden = true;
     } }, 'Kontrol et');
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') check.click(); });
-    fill(body, h('div', { class: 'row lesson-num-row' }, input, ask.unit ? h('span', { class: 'muted own-text' }, ask.unit) : null, check));
+    // Turkish writes the percent sign before the number (%50); only Turkish lessons use "%" as a unit.
+    const unit = ask.unit ? h('span', { class: 'muted own-text' }, ask.unit) : null, before = ask.unit === '%';
+    fill(body, h('div', { class: 'row lesson-num-row' }, before ? unit : null, input, before ? null : unit, check));
     if (opts.solved) { reveal(); check.hidden = true; finish(true); }
   }
   return box;

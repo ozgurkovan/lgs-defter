@@ -455,6 +455,9 @@ function figBalance(f) {
 }
 // Geometri çizimi: points { A: [x, y] } (x 0–10, y 0–6, aşağı doğru; en çok 8, ad 1–2 harf), segments ["AB"], lines ["AC"] (iki yana
 // uzayan doğru), poly "ABC" (boyalı şekil), right ["BAC"] (ortadaki köşede dik açı işareti), circle { center: "O", r }.
+// Added 2026-12-29 for the grade 6 geometry lessons: angles [{ at: "BAC", text: "70°", tone }] (arc at the middle point, the side below 180°),
+// labels [{ on: "AB", text: "6 cm", flip }] (written beside the segment, outside the figure; flip: the other side), dashed ["AH"],
+// circle.arc "AB" (the shorter arc, thick), names "PQ" (only these points get a dot and a name; "" none).
 function figGeo(f) {
   const P = {};
   for (const [k, v] of Object.entries(f.points && typeof f.points === 'object' ? f.points : {}).slice(0, 8)) if (/^[A-Z]$/.test(k) && Array.isArray(v)) P[k] = [20 + stepNum(v[0], 0, 10, 0) * 28, 18 + stepNum(v[1], 0, 6, 0) * 28];
@@ -464,6 +467,18 @@ function figGeo(f) {
   const poly = pts(f.poly);
   if (poly) s += `<path d="M${poly.map((p) => p.map(n1).join(' ')).join(' L')} Z" fill="${STEP_TONES[0]}" fill-opacity=".18" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>`;
   if (f.circle && P[f.circle.center]) s += `<circle cx="${n1(P[f.circle.center][0])}" cy="${n1(P[f.circle.center][1])}" r="${n1(stepNum(f.circle.r, 0.5, 5, 2) * 28)}" fill="none" stroke="${STEP_TONES[0]}" stroke-width="3"/>`;
+  const arc = f.circle && P[f.circle.center] ? pts(f.circle.arc, 2) : null;
+  if (arc) {
+    const o = P[f.circle.center], r = stepNum(f.circle.r, 0.5, 5, 2) * 28, [a, b] = arc.map((p) => Math.atan2(p[1] - o[1], p[0] - o[0])), turn = Math.sin(b - a) >= 0 ? 1 : 0;
+    s += `<path d="M${n1(o[0] + r * Math.cos(a))} ${n1(o[1] + r * Math.sin(a))} A${n1(r)} ${n1(r)} 0 0 ${turn} ${n1(o[0] + r * Math.cos(b))} ${n1(o[1] + r * Math.sin(b))}" fill="none" stroke="${STEP_TONES[1]}" stroke-width="6" stroke-linecap="round"/>`;
+  }
+  for (const x of (Array.isArray(f.angles) ? f.angles : []).slice(0, 8)) {
+    const l = pts(x?.at, 3); if (!l) continue;
+    const [a, b] = [l[0], l[2]].map((p) => Math.atan2(p[1] - l[1][1], p[0] - l[1][0])), d = Math.atan2(Math.sin(b - a), Math.cos(b - a)), m = a + d / 2;
+    const c = STEP_TONES[Math.round(stepNum(x.tone, 0, 5, 1))], at = (q, r) => `${n1(l[1][0] + r * Math.cos(q))} ${n1(l[1][1] + r * Math.sin(q))}`, far = Math.min(54, Math.max(32, 14 / Math.max(0.2, Math.sin(Math.abs(d) / 2))));
+    s += `<path d="M${n1(l[1][0])} ${n1(l[1][1])} L${at(a, 19)} A19 19 0 0 ${d >= 0 ? 1 : 0} ${at(b, 19)} Z" fill="${c}" fill-opacity=".35" stroke="${c}" stroke-width="1.8"/>`;
+    if (x.text != null) s += stepText(l[1][0] + far * Math.cos(m), l[1][1] + far * Math.sin(m) + 4, x.text, { size: 13, max: 8 });
+  }
   for (const t of (Array.isArray(f.lines) ? f.lines : []).slice(0, 4)) {
     const l = pts(t, 2); if (!l) continue;
     const [a, b] = l, d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
@@ -473,6 +488,7 @@ function figGeo(f) {
     s += `<line x1="${n1(a[0] - u[0] * st)}" y1="${n1(a[1] - u[1] * st)}" x2="${n1(b[0] + u[0] * e)}" y2="${n1(b[1] + u[1] * e)}" stroke="${STEP_TONES[1]}" stroke-width="2.5"/>`;
   }
   for (const t of (Array.isArray(f.segments) ? f.segments : []).slice(0, 10)) { const l = pts(t, 2); if (l) s += `<line x1="${n1(l[0][0])}" y1="${n1(l[0][1])}" x2="${n1(l[1][0])}" y2="${n1(l[1][1])}" stroke="${ink}" stroke-width="2.5" stroke-linecap="round"/>`; }
+  for (const t of (Array.isArray(f.dashed) ? f.dashed : []).slice(0, 6)) { const l = pts(t, 2); if (l) s += `<line x1="${n1(l[0][0])}" y1="${n1(l[0][1])}" x2="${n1(l[1][0])}" y2="${n1(l[1][1])}" stroke="${STEP_TONES[1]}" stroke-width="2.2" stroke-dasharray="5 4"/>`; }
   for (const t of (Array.isArray(f.right) ? f.right : []).slice(0, 6)) {
     const l = pts(t, 3); if (!l) continue;
     const u = [l[0], l[2]].map((p) => { const d = Math.hypot(p[0] - l[1][0], p[1] - l[1][1]) || 1; return [((p[0] - l[1][0]) / d) * 13, ((p[1] - l[1][1]) / d) * 13]; });
@@ -480,7 +496,18 @@ function figGeo(f) {
   }
   // Adlar şeklin ortasından dışarı doğru yazılır.
   const mid = [0, 1].map((i) => names.reduce((q, k) => q + P[k][i], 0) / names.length);
-  for (const k of names) {
+  for (const x of (Array.isArray(f.labels) ? f.labels : []).slice(0, 8)) {
+    const l = pts(x?.on, 2); if (!l || x.text == null) continue;
+    const [a, b] = l, c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    let u = [(b[1] - a[1]) / d, (a[0] - b[0]) / d];
+    const side = u[0] * (c[0] - mid[0]) + u[1] * (c[1] - mid[1]);
+    if (side < -0.5 || (Math.abs(side) <= 0.5 && (u[0] < -0.01 || (Math.abs(u[0]) <= 0.01 && u[1] > 0)))) u = [-u[0], -u[1]]; // outwards; right or above when the segment runs through the middle
+    if (x.flip === true) u = [-u[0], -u[1]];
+    const txt = String(x.text).slice(0, 12), anchor = u[0] > 0.35 ? 'start' : u[0] < -0.35 ? 'end' : 'middle';
+    s += stepText(c[0] + u[0] * 9, c[1] + u[1] * 13 + 4.5, txt, { size: 13, anchor, max: 12 });
+  }
+  const shown = typeof f.names === 'string' ? names.filter((k) => f.names.includes(k)) : names;
+  for (const k of shown) {
     // Doğrunun üstündeki noktanın adı çizginin yanına (dik yönde) yazılır.
     const [x, y] = P[k], on = (Array.isArray(f.lines) ? f.lines : []).map((t) => pts(t, 2)).find((l) => l && Math.abs((l[1][0] - l[0][0]) * (y - l[0][1]) - (l[1][1] - l[0][1]) * (x - l[0][0])) < 30);
     let dx = x - mid[0], dy = y - mid[1];
@@ -490,7 +517,10 @@ function figGeo(f) {
   }
   const low = Math.max(...names.map((k) => P[k][1]), f.circle && P[f.circle.center] ? P[f.circle.center][1] + stepNum(f.circle.r, 0.5, 5, 2) * 28 : 0) + 24;
   if (f.label != null) s += stepText(160, low + 12, f.label, { size: 13, max: 44 });
-  return stepSvg(320, low + (f.label != null ? 20 : 0), f.alt || 'Geometri çizimi', s);
+  // Empty space above the figure is cut (a phone screen is short); lines run to the edge, so a drawing with lines keeps its full height.
+  const high = Array.isArray(f.lines) && f.lines.length ? 0 : Math.max(0, Math.floor(Math.min(...names.map((k) => P[k][1]), f.circle && P[f.circle.center] ? P[f.circle.center][1] - stepNum(f.circle.r, 0.5, 5, 2) * 28 : 999) - 30));
+  const svg = stepSvg(320, low - high + (f.label != null ? 20 : 0), f.alt || 'Geometri çizimi', s);
+  return high ? svg.replace('viewBox="0 0 ', `viewBox="0 ${high} `) : svg;
 }
 // Hazır resim (velinin isteği, 2026-12-17, BİLSEM anlatımları için: "şekillerle açıkla lütfen, çocuğun anlamasını
 // sağlayalım"): { type: 'img', path, alt }. Resim 'questions' kovasında durur; adresini lesson.js imzalı bağlantıyla
